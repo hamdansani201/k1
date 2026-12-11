@@ -121,6 +121,11 @@ const QF_FEED = [[0,7],[3,4],[1,6],[2,5]];
 const SF_FEED = [[0,1],[2,3]];
 const ROUNDS = [{key:'r16',label:'16 Terbaik',n:8},{key:'qf',label:'8 Terbaik',n:4},{key:'sf',label:'4 Terbaik',n:2},{key:'f',label:'Final',n:1}];
 
+// ---- Data ujian (untuk Admin sahaja) ----
+const DEMO_NAMES = ['Ahmad Fauzi','Azman Lee','Bakri Hamid','Chong Wei','Danial Razak','Effendi Ali','Faizal Omar','Ghazali Ahmad','Hafiz Rosli','Ikmal Nasir','Jamil Daud','Khairul Anwar','Lokman Hakim','Mazlan Yusof','Nazri Idris','Osman Taib','Pauzi Hassan','Qasim Malik','Razak Ismail','Shamsul Bahari','Taufik Amin','Usman Jaafar','Valentine Jimmy','Wan Azlan','Yusri Kassim','Zainal Abidin','Adam Rahim','Borhan Sulaiman','Wahid Daud','Daniel Ong','Edrick Tan','Fadhil Musa','Gunalan Raj','Haziq Salleh','Irfan Zakaria','Jefri Sani','Kamarudin Ong','Luqman Yahya','Mohd Nizam','Noor Hisham'];
+// Skor rawak, berpusat sekitar 5, dengan sedikit M (0)
+const randScore = () => Math.random() < 0.03 ? 0 : Math.min(7, Math.max(1, Math.round(5 + (Math.random() + Math.random() - 1) * 4)));
+
 // ================= FIREBASE =================
 firebase.initializeApp(firebaseConfig);
 const auth = firebase.auth();
@@ -470,6 +475,14 @@ function adminView() {
       <div class="msg" id="msgAdd">${list.length} daripada ${MAX_PER_ACARA} peserta · ${GROUPS} kumpulan × ${GSIZE}</div>
     </div>
 
+    <div class="card">
+      <div class="title">Data ujian (${acara})</div>
+      <p class="muted">Jana peserta rawak dengan 10 End siap untuk menguji Dashboard dan 16 Terbaik. Peserta ujian ditanda dan boleh dipadam. PIN ujian: 0000.</p>
+      <button class="btn gold" id="btnDemo">Jana data ujian (sehingga 40)</button>
+      <button class="btn danger" id="btnPadamDemo" style="margin-top:8px">Padam data ujian</button>
+      <div class="msg">${players.filter(p => p.acara === acara && p.demo).length} peserta ujian dalam ${acara}</div>
+    </div>
+
     <div class="card" style="padding:0;overflow-x:auto">
       <table>
         <tr><th>No</th><th>Nama</th><th>Kump.</th><th class="num">Jumlah</th><th class="num">Jumlah 7</th><th></th></tr>
@@ -610,6 +623,44 @@ async function sendEnd() {
   } catch (err) { showErr('Gagal hantar End: ' + err.message); }
 }
 
+async function janaDemo() {
+  const a = acara;
+  const sedia = MAX_PER_ACARA - countAcara(a);
+  if (sedia <= 0) { showErr(`Acara ${a} sudah ada ${MAX_PER_ACARA} peserta.`); return; }
+  if (!confirm(`Jana ${sedia} peserta ujian untuk ${a}? Markah rawak akan diisi untuk 10 End.`)) return;
+  const used = new Set(players.filter(p => p.acara === a).map(p => p.name));
+  const names = DEMO_NAMES.filter(n => !used.has(n));
+  const gc = {};
+  for (let g = 1; g <= GROUPS; g++) gc[g] = groupCount(a, g);
+  const stamp = Date.now().toString(36);
+  const batch = fdb.batch();
+  for (let i = 0; i < sedia && i < names.length; i++) {
+    let g = 1;
+    while (g <= GROUPS && gc[g] >= GSIZE) g++;
+    if (g > GROUPS) break;
+    gc[g]++;
+    const id = 'd' + stamp + i;
+    batch.set(COL.players.doc(id), {
+      name: names[i], acara: a, group: g, pinHash: await hashPin(id, '0000'),
+      ends: Array.from({length: FLAT}, () => randScore()), sent: Array(ENDS).fill(true),
+      demo: true, createdAt: TS()
+    });
+  }
+  try { await batch.commit(); }
+  catch (err) { showErr('Gagal jana data ujian: ' + err.message); }
+}
+
+async function padamDemo() {
+  const list = players.filter(p => p.acara === acara && p.demo);
+  if (!list.length) { showErr('Tiada data ujian dalam ' + acara + '.'); return; }
+  if (!confirm(`Padam ${list.length} peserta ujian dalam ${acara}?`)) return;
+  if (list.some(p => p.id === adminPick)) adminPick = null;
+  const batch = fdb.batch();
+  list.forEach(p => batch.delete(COL.players.doc(p.id)));
+  try { await batch.commit(); }
+  catch (err) { showErr('Gagal padam data ujian: ' + err.message); }
+}
+
 async function adminSetSlot(p, e, j, val) {
   const flat = (p.ends || []).slice();
   while (flat.length < FLAT) flat.push(null);
@@ -677,6 +728,8 @@ $('app').addEventListener('click', async e => {
     } catch (err) { msg.textContent = 'Gagal tambah: ' + err.message; }
     return;
   }
+  if (id === 'btnDemo') return janaDemo();
+  if (id === 'btnPadamDemo') return padamDemo();
   if (id === 'btnKunci') {
     const top = ranking(acara).slice(0, TOP);
     if (top.length < TOP) return;
