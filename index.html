@@ -14,15 +14,23 @@
 <style>
 :root{--ink:#16130e;--paper:#f3eee2;--card:#fffdf7;--line:#d8cfb8;--muted:#6f6a5c;--gold:#c99a2e;--gold-d:#8a6414;--black:#0e0d0b;--green:#2d5b44;--down:#9a3a2b;--up:#2f7a4f}
 *{box-sizing:border-box}
-body{margin:0;font-family:"IBM Plex Sans",system-ui,sans-serif;background:var(--paper);color:var(--ink);padding-top:env(safe-area-inset-top,0px);padding-bottom:calc(70px + env(safe-area-inset-bottom,0px))}
+body{margin:0;font-family:"IBM Plex Sans",system-ui,sans-serif;background:var(--paper);color:var(--ink);padding-top:env(safe-area-inset-top,0px);padding-bottom:0}
 .banner{background:var(--black);color:#fff;padding:20px 16px 16px;border-bottom:4px solid var(--gold);text-align:center}
 .banner .k{font-family:"Oswald",Impact,sans-serif;font-size:13px;letter-spacing:.2em;color:var(--gold)}
 .banner h1{font-family:"Oswald",Impact,sans-serif;font-weight:600;font-size:24px;margin:6px 0 4px;line-height:1.15}
 .banner .s{font-size:13px;color:#d9d2bf}
 main{padding:14px 16px}
-nav{position:fixed;bottom:0;left:0;right:0;display:flex;background:var(--card);border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom,0px)}
-nav button{flex:1;padding:14px 2px;border:0;background:none;font:inherit;font-size:13px;color:var(--muted)}
-nav button[aria-selected=true]{color:var(--green);font-weight:600;box-shadow:inset 0 3px 0 var(--gold)}
+.topbar{position:sticky;top:0;z-index:20;display:flex;align-items:center;gap:12px;background:var(--black);color:#fff;padding:10px 14px;border-bottom:2px solid var(--gold)}
+.hamb{width:42px;height:42px;background:none;border:1px solid var(--gold);border-radius:8px;display:flex;flex-direction:column;justify-content:center;align-items:center;gap:5px;padding:0;cursor:pointer}
+.hamb span{display:block;width:20px;height:2px;background:var(--gold);border-radius:2px}
+.tb-title{font-family:"Oswald",Impact,sans-serif;color:var(--gold);letter-spacing:.06em;font-size:16px}
+.drawer-bg{position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:25;display:none}
+.drawer-bg.show{display:block}
+nav#tabs{position:fixed;top:0;left:0;bottom:0;width:270px;max-width:82%;background:var(--card);transform:translateX(-105%);transition:transform .25s ease;z-index:30;display:flex;flex-direction:column;padding:16px 0 20px;box-shadow:2px 0 14px rgba(0,0,0,.25);border-right:3px solid var(--gold)}
+nav#tabs.open{transform:translateX(0)}
+nav#tabs .dh{font-family:"Oswald",Impact,sans-serif;color:var(--gold-d);letter-spacing:.08em;padding:4px 22px 14px;border-bottom:1px solid var(--line);margin-bottom:8px}
+nav button{text-align:left;padding:15px 22px;border:0;background:none;font:inherit;font-size:16px;color:var(--ink);border-left:4px solid transparent}
+nav button[aria-selected=true]{background:#f0e6c6;border-left-color:var(--gold);font-weight:600}
 button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
 .card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:14px;margin-bottom:12px}
 .title{font-family:"Oswald",Impact,sans-serif;font-size:18px;margin:0 0 6px;letter-spacing:.02em}
@@ -84,6 +92,35 @@ tr.out td{color:var(--muted)}
 .bk-row.won{background:#f0e6c6;font-weight:600}
 .bk-n{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .bk-lbl{position:absolute;top:0;font-family:"Oswald",Impact,sans-serif;font-size:12px;letter-spacing:.06em;color:var(--gold-d)}
+.pg{display:inline-flex;gap:3px;flex-wrap:wrap}
+.pg i{width:9px;height:9px;border-radius:2px;background:var(--line);display:inline-block}
+.pg i.on{background:var(--green)}
+.ldot{display:inline-block;width:9px;height:9px;border-radius:50%;background:#c0392b;margin-right:8px;vertical-align:middle;animation:pulse 1.2s infinite}
+.livepill{display:inline-block;font-size:11px;font-weight:600;letter-spacing:.08em;color:#fff;background:#c0392b;border-radius:999px;padding:2px 8px;margin-left:6px;vertical-align:middle}
+.lrow{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:10px 0;border-bottom:1px solid var(--line)}
+.lrow:last-child{border-bottom:0}
+@keyframes pulse{0%{box-shadow:0 0 0 0 rgba(192,57,43,.6)}70%{box-shadow:0 0 0 8px rgba(192,57,43,0)}100%{box-shadow:0 0 0 0 rgba(192,57,43,0)}}
+.banner{position:relative;overflow:hidden}
+.banner::before{content:"";position:absolute;right:-60px;top:-60px;width:220px;height:220px;border-radius:50%;background:repeating-radial-gradient(circle,rgba(201,154,46,.10) 0 2px,transparent 2px 22px);pointer-events:none}
+.bn-l,.bn-r{position:absolute;top:50%;width:52px;height:52px;transform:translateY(-50%);opacity:.95}
+.bn-l{left:10px}
+.bn-r{right:10px;transform:translateY(-50%) scaleX(-1)}
+.bn-l svg,.bn-r svg{width:100%;height:100%;display:block}
+.foot{text-align:center;font-size:12px;color:var(--muted);padding:18px 16px 28px;border-top:1px solid var(--line);margin-top:10px;letter-spacing:.04em}
+.sc{background:var(--card);border:1px solid var(--line);border-left:6px solid var(--gold);border-radius:12px;padding:12px;margin-bottom:12px}
+.sc-head{display:flex;align-items:center;gap:10px}
+.sc-rank{font-family:"Oswald",Impact,sans-serif;font-size:30px;color:var(--gold-d);min-width:44px;text-align:center;line-height:1}
+.sc-name{flex:1;min-width:0}
+.sc-n{font-family:"Oswald",Impact,sans-serif;font-size:18px;letter-spacing:.02em}
+.sc-tot{text-align:right}
+.sc-ends{display:grid;grid-template-columns:repeat(5,1fr);gap:6px;margin-top:10px}
+.sc-end{border:1px solid var(--line);border-radius:8px;padding:4px;background:#fff;text-align:center}
+.sc-end.done{border-color:var(--green)}
+.sc-no{font-size:11px;color:var(--muted);font-weight:600}
+.sc-arrows{display:grid;grid-template-columns:repeat(3,1fr);gap:2px;margin:3px 0}
+.sc-a{font-size:11px;font-weight:600;border:1px solid var(--line);border-radius:3px;background:var(--paper);padding:2px 0;line-height:1.2}
+.sc-a.x7{background:var(--gold);color:var(--black);border-color:var(--gold-d)}
+.sc-sum{font-size:12px;font-weight:600;color:var(--green)}
 .print-only{display:none}
 @media print{
   .noprint{display:none!important}
@@ -101,18 +138,27 @@ tr.out td{color:var(--muted)}
 </head>
 <body>
 <div class="banner noprint">
+  <div class="bn-l"><svg viewBox="0 0 100 100" aria-hidden="true"><path d="M30 6 Q92 50 30 94" fill="none" stroke="#c99a2e" stroke-width="4" stroke-linecap="round"/><line x1="30" y1="6" x2="30" y2="94" stroke="#f3eee2" stroke-width="1.5" opacity=".8"/><line x1="26" y1="50" x2="92" y2="50" stroke="#c99a2e" stroke-width="3"/><polygon points="96,50 84,44 84,56" fill="#f3eee2"/><polygon points="26,50 14,42 18,50 14,58" fill="#c99a2e"/></svg></div><div class="bn-r"><svg viewBox="0 0 100 100" aria-hidden="true"><path d="M30 6 Q92 50 30 94" fill="none" stroke="#c99a2e" stroke-width="4" stroke-linecap="round"/><line x1="30" y1="6" x2="30" y2="94" stroke="#f3eee2" stroke-width="1.5" opacity=".8"/><line x1="26" y1="50" x2="92" y2="50" stroke="#c99a2e" stroke-width="3"/><polygon points="96,50 84,44 84,56" fill="#f3eee2"/><polygon points="26,50 14,42 18,50 14,58" fill="#c99a2e"/></svg></div>
   <div class="k">PUSINGAN KELAYAKAN</div>
   <h1>KING OF 18M<br>PANGLIMA HITAM 2.0</h1>
   <div class="s">Kedudukan langsung · 40 peserta setiap acara · 16 terbaik ke pusingan seterusnya</div>
 </div>
-<main id="app" class="noprint"></main>
-<div class="print-only" id="cetak"></div>
+<header class="topbar noprint">
+  <button id="menuBtn" class="hamb" aria-label="Buka menu" aria-expanded="false"><span></span><span></span><span></span></button>
+  <div class="tb-title">KELAYAKAN MEMANAH</div>
+</header>
+<div class="drawer-bg noprint" id="drawerBg"></div>
 <nav id="tabs" class="noprint">
-  <button data-tab="peserta">Peserta</button>
-  <button data-tab="papan">Dashboard</button>
-  <button data-tab="jadual">16 Terbaik</button>
+  <div class="dh">MENU</div>
+  <button data-tab="papan">Live Result</button>
+  <button data-tab="scorecard">Lane Scorecard</button>
+  <button data-tab="jadual">Pusingan Penyingkiran</button>
   <button data-tab="admin">Admin</button>
+  <button data-tab="peserta">Peserta</button>
 </nav>
+<main id="app" class="noprint"></main>
+<footer class="foot noprint">Empowering by Qtouch Creative Solution</footer>
+<div class="print-only" id="cetak"></div>
 
 <script>
 // ================= KONFIGURASI =================
@@ -157,7 +203,7 @@ let players = [], brackets = {}, matches = {}, poster = null, playersLoaded = fa
 let mState = {mid: null, e: 0, vals: [], dirty: false};
 let adminMid = null;
 let adminOk = false, errMsg = '', errTimer = null, pendingRender = false;
-let tab = 'peserta', board = 'semua', acara = 'Recurve';
+let tab = 'papan', board = 'semua', acara = 'Recurve';
 let me = null;
 try { me = localStorage.getItem('kelayakan_me'); } catch (e) {}
 let adminPick = null, endIdx = 0, slotIdx = 0;
@@ -395,6 +441,69 @@ function pesertaView() {
     </div>`;
 }
 
+// Perlawanan langsung: sekurang-kurangnya satu End sudah dihantar, belum ada pemenang
+function liveMatches(a) {
+  const out = [];
+  ROUNDS.forEach(rd => {
+    for (let i = 0; i < rd.n; i++) {
+      const mid = `${rd.key}-${i}`, t = teams(mid, a);
+      if (!t[0] || !t[1] || winner(mid, a)) continue;
+      const r = matchResult(a, mid, t);
+      const started = mSent(a, mid, t[0]).some(Boolean) || mSent(a, mid, t[1]).some(Boolean);
+      if (started) out.push({mid, t, r, label: rd.label});
+    }
+  });
+  return out;
+}
+function liveHTML(a) {
+  const list = liveMatches(a);
+  if (!list.length) return '';
+  return `<div class="card" style="border-color:#c0392b">
+    <div class="title"><span class="ldot"></span>Perlawanan langsung</div>
+    ${list.map(x => `<div class="lrow">
+      <div><div class="muted">${esc(x.label)} <span class="livepill">LIVE</span></div>
+        <strong>${esc(nameOf(x.t[0]))}</strong> v <strong>${esc(nameOf(x.t[1]))}</strong></div>
+      <div class="big" style="font-size:24px;white-space:nowrap">${x.r.pts[0]} – ${x.r.pts[1]}</div>
+    </div>`).join('')}
+    <div class="muted" style="margin-top:6px">Mata dikira selepas kedua-dua pemanah menghantar End yang sama. Kemas kini secara langsung.</div>
+  </div>`;
+}
+// Progres: satu kotak untuk setiap End (hijau = sudah dihantar)
+function progHTML(p) {
+  const s = sentOf(p);
+  return `<span class="pg" title="${s.filter(Boolean).length}/${ENDS} End">${s.map(x => `<i class="${x ? 'on' : ''}"></i>`).join('')}</span>`;
+}
+
+// ================= LANE SCORECARD (awam) =================
+function scorecardView() {
+  const list = ranking(acara);
+  const live = liveMatches(acara);
+  let html = `${errorHTML()}${acaraSelect('acaraSel')}<div style="height:10px"></div>`;
+  if (!list.length) return html + `<p class="hint">Belum ada peserta untuk ${acara}.</p>`;
+  html += list.map(r => {
+    const ends = endsOf(r.p), sent = sentOf(r.p);
+    const isLive = live.some(x => x.t.includes(r.p.id));
+    return `<div class="sc">
+      <div class="sc-head">
+        <div class="sc-rank">${r.rank}</div>
+        <div class="sc-name">
+          <div class="sc-n">${esc(r.p.name)}${isLive ? '<span class="livepill">LIVE</span>' : ''}</div>
+          <div class="muted">${esc(r.p.acara)} · Kumpulan ${r.p.group || '-'}</div>
+        </div>
+        <div class="sc-tot"><div class="muted">Jumlah</div><div class="big">${r.t}</div><div class="muted">Jumlah 7: ${r.s7}</div></div>
+      </div>
+      <div class="sc-ends">
+        ${ends.map((e, i) => `<div class="sc-end ${sent[i] ? 'done' : ''}">
+          <div class="sc-no">E${i+1}</div>
+          <div class="sc-arrows">${e.map(v => `<span class="sc-a ${v === 7 ? 'x7' : ''}">${label(v)}</span>`).join('')}</div>
+          <div class="sc-sum">${endTotal(e)}</div>
+        </div>`).join('')}
+      </div>
+    </div>`;
+  }).join('');
+  return html;
+}
+
 function papanView() {
   const list = ranking(acara);
   const cut = list[TOP - 1];
@@ -405,14 +514,12 @@ function papanView() {
   const html = `
     ${errorHTML()}
     ${acaraSelect('acaraSel')}
-    <div class="seg" style="margin-top:10px">
-      <button data-board="semua" aria-pressed="${board === 'semua'}">Keseluruhan (${list.length})</button>
-      <button data-board="top" aria-pressed="${board === 'top'}">16 terbaik</button>
-    </div>
+    
+    ${liveHTML(acara)}
     ${!list.length ? `<p class="hint">Belum ada peserta untuk ${acara}.</p>` : `
     <div class="muted" style="margin-bottom:8px">Langsung · ${notDone} masih dalam pertandingan</div>
     <table>
-      <tr><th>No</th><th>Nama</th><th>Kump.</th><th class="num">Jumlah</th><th class="num">Jumlah 7</th><th class="num">End</th></tr>
+      <tr><th>No</th><th>Nama</th><th>Kump.</th><th class="num">Jumlah</th><th class="num">Jumlah 7</th><th>Progres</th></tr>
       ${shown.map((r, i) => {
         const key = acara + '|' + r.p.id;
         const pr = prevRank[key];
@@ -424,7 +531,7 @@ function papanView() {
           <td>${r.p.group || '-'}</td>
           <td class="num">${r.t}</td>
           <td class="num">${r.s7}</td>
-          <td class="num">${r.done}/${ENDS}</td>
+          <td>${progHTML(r.p)}</td>
         </tr>`;}).join('')}
     </table>
     <div class="row" style="margin-top:12px"><button class="btn small ghost" id="btnCetak">Senarai rasmi (PDF)</button></div>
@@ -474,6 +581,7 @@ function jadualView() {
   }
   out += `<div class="muted" style="margin:10px 0 4px">Seeding dikunci · 1 lawan 16, 2 lawan 15, dan seterusnya. Ranking 1 dan 2 hanya bertemu di final.</div>`;
   out += bracketHTML(acara, adminOk);
+  out += seedCardsHTML(acara);
   if (adminOk) out += adminMatchHTML(acara);
   return out;
 }
@@ -565,6 +673,7 @@ function render() {
   const app = $('app');
   if (tab === 'peserta') app.innerHTML = pesertaView();
   else if (tab === 'papan') app.innerHTML = papanView();
+  else if (tab === 'scorecard') app.innerHTML = scorecardView();
   else if (tab === 'jadual') app.innerHTML = jadualView();
   else app.innerHTML = adminView();
 }
@@ -858,6 +967,44 @@ function adminMatchHTML(a) {
     </div>`;
 }
 
+// 16 scorecard peserta terakhir: kad setiap peserta dengan End dan 3 anak panah
+function seedCardsHTML(a) {
+  const b = brk(a);
+  if (!b.seeds) return '';
+  const cards = b.seeds.map((pid, i) => {
+    const p = byId(pid);
+    const mid = myMatch(a, pid);
+    if (!p || !mid) return '';
+    const t = teams(mid, a);
+    const meIdx = t[0] === pid ? 0 : 1;
+    const opp = t[1 - meIdx];
+    const res = matchResult(a, mid, t);
+    const mine = mScores(a, mid, pid), theirs = mScores(a, mid, opp || pid);
+    const sent = mSent(a, mid, pid);
+    const w = winner(mid, a);
+    const rd = ROUNDS.find(r => r.key === mid.split('-')[0]);
+    const status = !w ? 'Aktif' : w === pid ? (mid.startsWith('f-') ? 'Juara' : 'Menang') : 'Tersingkir';
+    return `<div class="sc sc-seed">
+      <div class="sc-head">
+        <div class="sc-rank">${i + 1}</div>
+        <div class="sc-name">
+          <div class="sc-n">${esc(p.name)}</div>
+          <div class="muted">${esc(rd.label)} · lawan: ${esc(nameOf(opp) || 'TBD')}</div>
+        </div>
+        <div class="sc-tot"><div class="muted">Mata</div><div class="big">${res.pts[meIdx]} – ${res.pts[1 - meIdx]}</div><span class="pill">${status}</span></div>
+      </div>
+      <div class="sc-ends">
+        ${mine.map((e, ei) => `<div class="sc-end ${sent[ei] ? 'done' : ''}">
+          <div class="sc-no">E${ei + 1}</div>
+          <div class="sc-arrows">${e.map(v => `<span class="sc-a ${v === 7 ? 'x7' : ''}">${label(v)}</span>`).join('')}</div>
+          <div class="sc-sum">${eSum(e)} : ${eSum(theirs[ei])}</div>
+        </div>`).join('')}
+      </div>
+    </div>`;
+  }).join('');
+  return `<div class="round-h">16 Scorecard Peserta Terakhir</div>${cards}`;
+}
+
 function bracketHTML(a, adminMode) {
   const W = 150, H = 62, GAP = 14, COLW = 178, TOPPAD = 26;
   const colH = 8 * (H + GAP) + TOPPAD;
@@ -978,9 +1125,16 @@ function scoringPlayer() {
 }
 
 // ================= ACARA KLIK =================
+function setDrawer(open) {
+  $('tabs').classList.toggle('open', open);
+  $('drawerBg').classList.toggle('show', open);
+  $('menuBtn').setAttribute('aria-expanded', String(open));
+}
+$('menuBtn').addEventListener('click', () => setDrawer(!$('tabs').classList.contains('open')));
+$('drawerBg').addEventListener('click', () => setDrawer(false));
 $('tabs').addEventListener('click', e => {
   const b = e.target.closest('button'); if (!b) return;
-  tab = b.dataset.tab; render();
+  tab = b.dataset.tab; setDrawer(false); render();
 });
 
 $('app').addEventListener('click', async e => {
