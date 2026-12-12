@@ -129,6 +129,81 @@ tr.out td{color:var(--muted)}
   .print-only h2{font-family:Georgia,serif;margin:0 0 4px}
   .print-only table td,.print-only table th{font-size:12px;padding:5px 4px}
 }
+
+
+/* ============ TEMA TRADITIONAL ARCHERY ============ */
+:root{
+  --paper:#efe5cc; --card:#f7f0dc; --line:#c9b58a; --ink:#2c1e10; --muted:#6f5a3a;
+  --gold:#b8862b; --gold-d:#7e5a14; --black:#2f4a33; --green:#2f4a33; --down:#8a2e1e; --up:#2f6b3a;
+}
+body{background:var(--paper) repeating-linear-gradient(0deg,rgba(120,90,40,.035) 0 1px,transparent 1px 4px);color:var(--ink)}
+h1,.title,.big,.sc-n,.sc-rank,.tb-title,.round-h,.bk-lbl,.banner h1,.banner .k{font-family:"Newsreader",Georgia,serif}
+.banner{background:var(--black);color:#f7f0dc;border-bottom:4px double var(--gold);border-radius:0}
+.banner h1{color:#f7f0dc;letter-spacing:.02em;font-weight:500}
+.banner .k{color:#d9b25e;letter-spacing:.3em}
+.banner .s{color:#e8dcc0}
+.banner::before{background:repeating-radial-gradient(circle,rgba(217,178,94,.10) 0 1.5px,transparent 1.5px 20px)}
+.topbar{background:var(--black);color:#f7f0dc;border-bottom:3px double var(--gold);box-shadow:none}
+.tb-title{color:#e8c77a;letter-spacing:.14em}
+.hamb{background:transparent;border:1px solid var(--gold);border-radius:4px;box-shadow:none}
+.hamb span{background:var(--gold)}
+nav#tabs{background:var(--paper);border-right:3px double var(--gold);box-shadow:6px 0 18px rgba(44,30,16,.25);border-radius:0}
+nav#tabs .dh{color:var(--gold-d);border-bottom:1px solid var(--line);box-shadow:none;letter-spacing:.2em}
+nav button{color:var(--ink);margin:0;border-radius:0;background:transparent;border-left:4px solid transparent;box-shadow:none}
+nav button[aria-selected=true]{background:#e3d3a8;color:var(--ink);box-shadow:none;border-left-color:var(--gold)}
+.card{background:var(--card);border:1px solid var(--line);border-radius:4px;box-shadow:inset 0 0 0 3px var(--card),inset 0 0 0 4px var(--line)}
+.title{color:var(--ink);letter-spacing:.02em}
+label{color:var(--muted)}
+input[type=text],input[type=password],input[type=email],input[type=file],select{background:#fffaf0;border:1px solid var(--line);border-radius:3px;color:var(--ink);box-shadow:none}
+.btn{background:var(--black);color:#f7f0dc;border:1px solid var(--black);border-radius:3px;box-shadow:none;font-weight:600;letter-spacing:.03em}
+.btn:active{box-shadow:none}
+.btn.ghost{background:var(--card);color:var(--black);border:1px solid var(--line)}
+.btn.gold{background:var(--gold);color:var(--ink);border-color:var(--gold-d)}
+.btn.danger{background:transparent;color:var(--down);border:1px solid var(--down)}
+.btn:disabled{opacity:.45}
+.chip{background:#fffaf0;color:var(--ink);border:1px solid var(--line);border-radius:999px;box-shadow:none}
+.chip[aria-pressed=true]{background:var(--black);color:#e8c77a;border-color:var(--black);box-shadow:none}
+.slots{gap:8px}
+.slot{background:#fffaf0;border:1.5px solid var(--line);border-radius:50%;color:var(--ink);box-shadow:none}
+.slot.sel{border:2px solid var(--gold);box-shadow:0 0 0 3px rgba(184,134,43,.25)}
+.slot.x{color:var(--gold-d)}
+.keys{gap:8px}
+.keys button{background:#fffaf0;border:1px solid var(--line);border-radius:3px;color:var(--ink);box-shadow:none}
+.keys button:active{background:#e3d3a8}
+.keys button[data-key=M]{color:var(--muted)}
+.big{color:var(--ink)}
+.seg{background:#fffaf0;border:1px solid var(--line);border-radius:3px;box-shadow:none;padding:0;gap:0}
+.seg button{background:transparent;color:var(--muted);border-radius:0}
+.seg button[aria-pressed=true]{background:var(--black);color:#e8c77a;box-shadow:none}
+table td,table th{border-bottom:1px solid var(--line)}
+tr.cut td{border-bottom:2px double var(--gold)}
+.pill{background:#e3d3a8;color:var(--ink);border:1px solid #c9b58a;box-shadow:none}
+.poster{background:#fffaf0;border:3px double var(--black);border-radius:3px;box-shadow:none;color:var(--muted)}
+.thumb{background:#2c1e10;border:1px solid var(--line);border-radius:3px;box-shadow:none}
+.err{background:#f3dcd2;border:1px solid var(--down);border-radius:3px;color:var(--down);box-shadow:none}
+.match{background:#fffaf0;border:1px solid var(--line);border-radius:3px;box-shadow:none}
+.team{background:#fffaf0;color:var(--ink);border-bottom:1px solid var(--line)}
+.team.won{background:#e3d3a8}
+.round-h{color:var(--gold-d);letter-spacing:.12em;border-bottom:1px solid var(--line);padding-bottom:4px}
+.mcell{background:#fffaf0;border:1px solid var(--line);border-radius:3px;color:var(--ink);box-shadow:none}
+.bk-box{background:#fffaf0;border:1px solid var(--line);border-radius:3px;box-shadow:none}
+.bk-row{background:#fffaf0;color:var(--ink);border-bottom:1px solid var(--line)}
+.bk-row.won{background:#e3d3a8}
+.bk-lbl{color:var(--gold-d);letter-spacing:.14em}
+.sc{background:var(--card);border:1px solid var(--line);border-left:6px solid var(--black);border-radius:4px;box-shadow:inset 0 0 0 3px var(--card),inset 0 0 0 4px var(--line)}
+.sc-rank{color:var(--gold-d);font-weight:500}
+.sc-end{background:#fffaf0;border:1px solid var(--line);border-radius:3px;box-shadow:none}
+.sc-end.done{border-color:var(--up);box-shadow:inset 0 0 0 1px var(--up)}
+.sc-no{color:var(--muted);letter-spacing:.06em}
+.sc-a{background:#f3ead2;border:1px solid var(--line);border-radius:2px;color:var(--ink);box-shadow:none}
+.sc-a.x7{background:var(--gold);color:var(--ink);border-color:var(--gold-d)}
+.sc-sum{color:var(--up)}
+.foot{color:var(--muted);border-top:1px double var(--line);box-shadow:none;background:transparent;letter-spacing:.12em;text-transform:uppercase;font-size:11px}
+.drawer-bg{background:rgba(47,74,51,.45)}
+.hint{color:var(--muted)}
+.livepill{background:var(--down);border-radius:3px}
+.ldot{background:var(--down)}
+.muted{color:var(--muted)}
 </style>
 
 <!-- Firebase (SDK compat) -->
@@ -175,8 +250,8 @@ const ADMIN_EMAIL = 'hamdansani201@gmail.com';
 const ACARA = ['Recurve','Compound','Barebow','Traditional'];
 const MAX_PER_ACARA = 40, GROUPS = 8, GSIZE = 5, ENDS = 10, ARROWS = 6, FLAT = 60, TOP = 16;
 const KEYS = ['7','6','5','4','3','2','1','M'];
-const R16 = [[1,16],[2,15],[3,14],[4,13],[5,12],[6,11],[7,10],[8,9]];
-const QF_FEED = [[0,7],[3,4],[1,6],[2,5]];
+const R16 = [[1,16],[3,14],[5,12],[7,10],[8,9],[6,11],[4,13],[2,15]];
+const QF_FEED = [[0,1],[2,3],[4,5],[6,7]];
 const SF_FEED = [[0,1],[2,3]];
 const ROUNDS = [{key:'r16',label:'16 Terbaik',n:8},{key:'qf',label:'8 Terbaik',n:4},{key:'sf',label:'4 Terbaik',n:2},{key:'f',label:'Final',n:1}];
 
