@@ -523,8 +523,9 @@ function adminView() {
       <div class="title">16 terbaik · ${acara}</div>
       ${b.seeds
         ? `<p class="muted">Seeding sudah dikunci.</p>
-           <button class="btn gold" id="btnBuka" ${hasWins ? 'disabled' : ''}>Buka semula kunci</button>
-           <div class="msg">${hasWins ? 'Tidak boleh dibuka semula kerana sudah ada keputusan perlawanan.' : ''}</div>`
+           <button class="btn gold" id="btnBuka">Buka semula kunci</button>
+           <button class="btn danger" id="btnResetPerlawanan" style="margin-top:8px">Reset data perlawanan sahaja</button>
+           <div class="msg">Buka semula kunci atau reset akan memadam semua markah perlawanan dan keputusan bracket. Kelayakan tidak terjejas.</div>`
         : `<p class="muted">Kunci seeding selepas semua pemanah selesai.</p>
            <button class="btn gold" id="btnKunci" ${ranks.length < TOP ? 'disabled' : ''}>Kunci 16 terbaik</button>
            <div class="msg">${ranks.length < TOP ? `Perlu sekurang-kurangnya 16 peserta (ada ${ranks.length}).` : ''}</div>`}
@@ -914,6 +915,23 @@ async function padamDemo() {
   catch (err) { showErr('Gagal padam data ujian: ' + err.message); }
 }
 
+// Reset data perlawanan: padam markah perlawanan dan keputusan bracket.
+// Kelayakan (rekod 10 End) tidak disentuh. Jika unlock = true, seeding juga dibuka semula.
+async function resetPerlawanan(a, unlock) {
+  const msg = unlock
+    ? `Buka semula kunci ${a}? Semua markah perlawanan dan keputusan bracket akan dipadam. Kelayakan tidak terjejas.`
+    : `Reset data perlawanan ${a}? Semua markah perlawanan dan keputusan bracket akan dipadam. Seeding kekal.`;
+  if (!confirm(msg)) return;
+  const ids = Object.keys(matches).filter(k => k.startsWith(a + '_'));
+  try {
+    const batch = fdb.batch();
+    ids.forEach(id => batch.delete(COL.matches.doc(id)));
+    await batch.commit();
+    await COL.bracket.doc(a).set({seeds: unlock ? null : brk(a).seeds, win: {}, time: {}});
+    adminMid = null;
+  } catch (err) { showErr('Gagal reset perlawanan: ' + err.message); }
+}
+
 async function adminSetSlot(p, e, j, val) {
   const flat = (p.ends || []).slice();
   while (flat.length < FLAT) flat.push(null);
@@ -988,7 +1006,8 @@ $('app').addEventListener('click', async e => {
     if (top.length < TOP) return;
     return setBracket(acara, {seeds: top.map(r => r.p.id), win: {}});
   }
-  if (id === 'btnBuka') return setBracket(acara, {seeds: null, win: {}});
+  if (id === 'btnBuka') return resetPerlawanan(acara, true);
+  if (id === 'btnResetPerlawanan') return resetPerlawanan(acara, false);
   if (b.dataset.win !== undefined) {
     if (!adminOk) return;
     const [mid, pid] = b.dataset.win.split('|');
