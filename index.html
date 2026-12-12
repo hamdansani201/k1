@@ -303,7 +303,7 @@ function scoreHTML(p, admin) {
         <button class="chip" data-clear="1" ${locked ? 'disabled' : ''}>Padam anak panah</button>
         <span class="muted">End ini: ${endTotal(vals)} mata</span>
       </div>
-      ${!admin ? `<button class="btn gold" id="btnHantar" ${locked || !complete ? 'disabled' : ''}>${locked ? `End ${endNo} sudah dihantar` : `Hantar End ${endNo}`}</button>
+      ${!admin ? `<button class="btn gold" id="btnHantar" ${locked || !complete ? 'disabled' : ''}>${locked ? (sent[endIdx] ? `End ${endNo} sudah dihantar` : 'Kelayakan ditutup') : `Hantar End ${endNo}`}</button>
         <div class="muted" style="margin-top:6px">${locked ? '' : complete ? 'Markah belum dihantar selagi anda tidak tekan Hantar.' : 'Isi 6 anak panah sebelum menghantar.'}</div>` : ''}
       <div style="margin-top:12px">
         ${photo ? `<img class="thumb" src="${photo}" alt="Gambar sasaran End ${endNo}">` : ''}
@@ -336,12 +336,36 @@ function posterHTML() {
 }
 function errorHTML() { return errMsg ? `<div class="err">${esc(errMsg)}</div>` : ''; }
 
+// Notifikasi status peserta selepas seeding dikunci
+function statusBanner(p) {
+  const a = p.acara, b = brk(a);
+  if (!b.seeds) return '';
+  const seedNo = b.seeds.indexOf(p.id);
+  if (seedNo < 0) {
+    return `<div class="card"><div class="title">Pusingan kelayakan ditutup</div>
+      <p class="muted">Anda tidak layak ke 16 terbaik untuk ${esc(a)}. Terima kasih kerana menyertai.</p></div>`;
+  }
+  const mid = myMatch(a, p.id);
+  const w = mid ? winner(mid, a) : null;
+  if (w && w !== p.id) {
+    return `<div class="card"><div class="title">Tersingkir</div>
+      <p class="muted">Anda layak sebagai seeding ${seedNo + 1}, tetapi tersingkir pada pusingan ini.</p></div>`;
+  }
+  if (mid && mid.startsWith('f-') && w === p.id) {
+    return `<div class="card" style="border-color:var(--gold)"><div class="title">Juara!</div>
+      <p class="muted">Tahniah. Anda juara ${esc(a)}.</p></div>`;
+  }
+  return `<div class="card" style="border-color:var(--gold)"><div class="title">Layak ke 16 terbaik</div>
+    <p class="muted">Seeding ${seedNo + 1} dalam ${esc(a)}. Isi markah perlawanan anda di bawah.</p></div>`;
+}
+
 function pesertaView() {
   if (me && playersLoaded && !byId(me)) { me = null; try { localStorage.removeItem('kelayakan_me'); } catch (e) {} }
   if (me && byId(me)) {
     const p = byId(me);
     return `${errorHTML()}${posterHTML()}
       <div class="row" style="margin-bottom:10px"><span class="muted">Anda log masuk · ${esc(p.name)}</span><button class="btn small ghost" id="btnLogout">Keluar</button></div>
+      ${statusBanner(p)}
       ${myMatch(p.acara, p.id) ? matchEntryHTML(p, myMatch(p.acara, p.id)) : scoreHTML(p, false)}`;
   }
   const full = countAcara(acara) >= MAX_PER_ACARA;
