@@ -71,6 +71,17 @@ tr.out td{color:var(--muted)}
 .team.tbd{color:var(--muted);font-style:italic}
 .round-h{font-family:"Oswald",Impact,sans-serif;font-size:15px;letter-spacing:.06em;color:var(--gold-d);margin:14px 0 6px}
 .hint{font-size:13px;color:var(--muted);margin:10px 2px}
+.bk-wrap{overflow-x:auto;padding-bottom:8px}
+.bk{position:relative}
+.bk svg{position:absolute;left:0;top:0;pointer-events:none}
+.bk-box{position:absolute;background:#fff;border:1px solid var(--line);border-radius:6px;overflow:hidden;box-shadow:0 1px 2px rgba(0,0,0,.05)}
+.bk-row{display:flex;justify-content:space-between;align-items:center;gap:6px;width:100%;height:31px;padding:0 8px;border:0;border-bottom:1px solid var(--line);background:#fff;font:inherit;font-size:12px;color:var(--ink);text-align:left}
+.bk-row:last-child{border-bottom:0}
+.bk-row:disabled{color:var(--ink);opacity:1}
+.bk-row.tbd{color:var(--muted);font-style:italic}
+.bk-row.won{background:#f0e6c6;font-weight:600}
+.bk-n{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.bk-lbl{position:absolute;top:0;font-family:"Oswald",Impact,sans-serif;font-size:12px;letter-spacing:.06em;color:var(--gold-d)}
 .print-only{display:none}
 @media print{
   .noprint{display:none!important}
@@ -134,12 +145,14 @@ const COL = {
   players: fdb.collection('players'),
   bracket: fdb.collection('bracket'),
   settings: fdb.collection('settings'),
-  photos: fdb.collection('photos')
+  photos: fdb.collection('photos'),
+  matches: fdb.collection('matches')
 };
 const TS = () => firebase.firestore.FieldValue.serverTimestamp();
 
 // ================= KEADAAN =================
-let players = [], brackets = {}, poster = null, playersLoaded = false;
+let players = [], brackets = {}, matches = {}, poster = null, playersLoaded = false;
+let mState = {mid: null, e: 0, vals: Array(ARROWS).fill(null), dirty: false};
 let adminOk = false, errMsg = '', errTimer = null, pendingRender = false;
 let tab = 'peserta', board = 'semua', acara = 'Recurve';
 let me = null;
@@ -233,8 +246,12 @@ function teams(mid, a) {
   return [winner('sf-0', a), winner('sf-1', a)];
 }
 function winner(mid, a) {
+  const t = teams(mid, a);
+  if (!t[0] || !t[1]) return null;
+  const auto = autoWinner(mid, a, t);
+  if (auto) return auto;
   const w = brk(a).win[mid];
-  return w && teams(mid, a).includes(w) ? w : null;
+  return w && t.includes(w) ? w : null;
 }
 const nameOf = id => { const p = byId(id); return p ? p.name : null; };
 
@@ -256,7 +273,7 @@ function advanceP() {
 }
 function scoreHTML(p, admin) {
   const sent = sentOf(p);
-  const locked = !admin && sent[endIdx];
+  const locked = !admin && (sent[endIdx] || !!brk(p.acara).seeds);
   let vals;
   if (admin) {
     vals = endsOf(p)[endIdx];
@@ -322,7 +339,7 @@ function pesertaView() {
     const p = byId(me);
     return `${errorHTML()}${posterHTML()}
       <div class="row" style="margin-bottom:10px"><span class="muted">Anda log masuk · ${esc(p.name)}</span><button class="btn small ghost" id="btnLogout">Keluar</button></div>
-      ${scoreHTML(p, false)}`;
+      ${myMatch(p.acara, p.id) ? matchEntryHTML(p, myMatch(p.acara, p.id)) : scoreHTML(p, false)}`;
   }
   const full = countAcara(acara) >= MAX_PER_ACARA;
   return `${errorHTML()}${posterHTML()}
@@ -429,10 +446,7 @@ function jadualView() {
     return out;
   }
   out += `<div class="muted" style="margin:10px 0 4px">Seeding dikunci · 1 lawan 16, 2 lawan 15, dan seterusnya. Ranking 1 dan 2 hanya bertemu di final.</div>`;
-  ROUNDS.forEach(round => {
-    out += `<div class="round-h">${round.label.toUpperCase()}</div>`;
-    for (let i = 0; i < round.n; i++) out += matchCard(round, i, acara, adminOk);
-  });
+  out += bracketHTML(acara, adminOk);
   return out;
 }
 
@@ -450,7 +464,7 @@ function adminView() {
   }
   const list = players.filter(p => p.acara === acara);
   const b = brk(acara);
-  const hasWins = Object.values(b.win).some(Boolean);
+  const hasWins = Object.values(b.win).some(Boolean) || matchStarted(acara);
   const ranks = ranking(acara);
   const picked = adminPick && byId(adminPick);
   const full = countAcara(acara) >= MAX_PER_ACARA;
@@ -548,6 +562,12 @@ COL.bracket.onSnapshot(snap => {
   safeRender();
 }, err => showErr('Gagal baca bracket: ' + err.message));
 
+COL.matches.onSnapshot(snap => {
+  matches = {};
+  snap.forEach(d => { matches[d.id] = d.data(); });
+  safeRender();
+}, () => {});
+
 COL.settings.doc('poster').onSnapshot(d => {
   poster = d.exists ? (d.data().data || null) : null;
   safeRender();
@@ -621,6 +641,154 @@ async function sendEnd() {
     slotIdx = 0;
     render();
   } catch (err) { showErr('Gagal hantar End: ' + err.message); }
+}
+
+// ================= PAPAN PERLAWANAN (16 TERBAIK) =================
+function matchData(a, mid) { return matches[a + '_' + mid] || {}; }
+function matchTotals(a, mid, pid) {
+  const f = (matchData(a, mid).scores || {})[pid] || [];
+  const ends = Array.from({length: ENDS}, (_, e) => Array.from({length: ARROWS}, (_, j) => f[e*ARROWS + j] ?? null));
+  let t = 0, s7 = 0;
+  ends.forEach(e => { t += endTotal(e); s7 += e.filter(v => v === 7).length; });
+  const sent = ((matchData(a, mid).sent || {})[pid]) || Array(ENDS).fill(false);
+  return {t, s7, sentCount: sent.filter(Boolean).length, done: sent.every(Boolean)};
+}
+// Pemenang automatik: jumlah tertinggi, kemudian Jumlah 7. Seri penuh diputuskan admin.
+function autoWinner(mid, a, t) {
+  const A = matchTotals(a, mid, t[0]), B = matchTotals(a, mid, t[1]);
+  if (!A.done || !B.done) return null;
+  if (A.t !== B.t) return A.t > B.t ? t[0] : t[1];
+  if (A.s7 !== B.s7) return A.s7 > B.s7 ? t[0] : t[1];
+  return null;
+}
+function matchStarted(a) {
+  return Object.keys(matches).some(k => k.startsWith(a + '_') &&
+    Object.values(matches[k].sent || {}).some(s => s.some(Boolean)));
+}
+function myMatch(a, pid) {
+  if (!brk(a).seeds) return null;
+  let found = null;
+  for (const rd of ROUNDS) for (let i = 0; i < rd.n; i++) {
+    const mid = `${rd.key}-${i}`;
+    if (teams(mid, a).includes(pid)) {
+      if (!winner(mid, a)) return mid;
+      found = mid;
+    }
+  }
+  return found;
+}
+function sentM(p, mid) {
+  return ((matchData(p.acara, mid).sent || {})[p.id]) || Array(ENDS).fill(false);
+}
+function syncM(p, mid) {
+  const sc = ((matchData(p.acara, mid).scores || {})[p.id]) || [];
+  const srv = Array.from({length: ARROWS}, (_, j) => sc[endIdx*ARROWS + j] ?? null);
+  if (mState.mid !== mid || mState.e !== endIdx) {
+    mState = {mid, e: endIdx, vals: Array(ARROWS).fill(null), dirty: false};
+  }
+  if (!mState.dirty) mState.vals = srv;
+}
+function advanceM() {
+  const v = mState.vals;
+  if (v.every(x => x !== null)) return;
+  for (let k = 1; k < ARROWS; k++) {
+    const j = (slotIdx + k) % ARROWS;
+    if (v[j] === null) { slotIdx = j; return; }
+  }
+}
+function matchEntryHTML(p, mid) {
+  const a = p.acara;
+  const t = teams(mid, a);
+  const opp = t[0] === p.id ? t[1] : t[0];
+  if (!opp) return `<div class="card"><div class="title">16 Terbaik</div><p class="muted">Menunggu lawan anda.</p></div>`;
+  syncM(p, mid);
+  const sent = sentM(p, mid);
+  const locked = sent[endIdx];
+  const vals = mState.vals;
+  const complete = vals.every(v => v !== null);
+  const mine = matchTotals(a, mid, p.id), theirs = matchTotals(a, mid, opp);
+  const w = winner(mid, a);
+  return `
+    <div class="card">
+      <div class="row"><strong>${esc(p.name)}</strong><span class="pill">Lawan: ${esc(nameOf(opp))}</span></div>
+      <div class="chips">${Array.from({length: ENDS}, (_, i) => `<button class="chip" data-mend="${i}" aria-pressed="${i === endIdx}">End ${i+1}${sent[i] ? ' ✓' : ''}</button>`).join('')}</div>
+      <div class="slots">${vals.map((v, j) => `<button class="slot ${j === slotIdx ? 'sel' : ''}" data-mslot="${j}" ${locked ? 'disabled' : ''}>${label(v)}</button>`).join('')}</div>
+      <div class="keys">${KEYS.map(k => `<button data-mk="${k}" ${locked ? 'disabled' : ''}>${k}</button>`).join('')}</div>
+      <div class="row" style="margin-top:10px">
+        <button class="chip" data-mclear="1" ${locked ? 'disabled' : ''}>Padam anak panah</button>
+        <span class="muted">End ini: ${endTotal(vals)} mata</span>
+      </div>
+      <button class="btn gold" id="btnMHantar" ${locked || !complete ? 'disabled' : ''}>${locked ? `End ${endIdx+1} sudah dihantar` : `Hantar End ${endIdx+1}`}</button>
+    </div>
+    <div class="card">
+      <div class="row" style="align-items:flex-end">
+        <div><div class="muted">Anda</div><div class="big">${mine.t}</div><div class="muted">Jumlah 7: ${mine.s7} · End ${mine.sentCount}/${ENDS}</div></div>
+        <div style="text-align:right"><div class="muted">Lawan</div><div class="big">${theirs.t}</div><div class="muted">Jumlah 7: ${theirs.s7} · End ${theirs.sentCount}/${ENDS}</div></div>
+      </div>
+      ${w ? `<div class="pill" style="margin-top:8px">Pemenang: ${esc(nameOf(w))}</div>`
+          : `<div class="muted" style="margin-top:8px">Pemenang: jumlah tertinggi, kemudian Jumlah 7.</div>`}
+    </div>`;
+}
+async function sendMatchEnd(p, mid) {
+  const a = p.acara, e = endIdx;
+  const sc = (((matchData(a, mid).scores || {})[p.id]) || []).slice();
+  while (sc.length < FLAT) sc.push(null);
+  const sent = sentM(p, mid).slice();
+  if (sent[e] || mState.vals.some(v => v === null)) return;
+  mState.vals.forEach((v, j) => { sc[e*ARROWS + j] = v; });
+  sent[e] = true;
+  const t = teams(mid, a);
+  try {
+    await COL.matches.doc(a + '_' + mid).set({
+      acara: a, mid, a: t[0], b: t[1],
+      scores: {[p.id]: sc}, sent: {[p.id]: sent}
+    }, {merge: true});
+    mState.dirty = false;
+    if (e < ENDS - 1) endIdx = e + 1;
+    slotIdx = 0;
+    render();
+  } catch (err) { showErr('Gagal hantar End perlawanan: ' + err.message); }
+}
+function bracketHTML(a, adminMode) {
+  const W = 150, H = 62, GAP = 14, COLW = 178, TOPPAD = 26;
+  const colH = 8 * (H + GAP) + TOPPAD;
+  const pos = {};
+  let boxes = '', svg = '';
+  ROUNDS.forEach((rd, r) => {
+    const sp = (H + GAP) * Math.pow(2, r);
+    for (let i = 0; i < rd.n; i++) {
+      const mid = `${rd.key}-${i}`;
+      const x = r * COLW, y = TOPPAD + (i + 0.5) * sp - H / 2;
+      pos[mid] = {x, y};
+      const tm = teams(mid, a), w = winner(mid, a);
+      const row = id => {
+        if (!id) return `<button class="bk-row tbd" disabled>Menunggu</button>`;
+        const mt = matchTotals(a, mid, id);
+        const score = mt.sentCount ? `<span>${mt.t}</span>` : '';
+        return `<button class="bk-row ${w === id ? 'won' : ''}" data-win="${mid}|${id}" ${adminMode ? '' : 'disabled'}><span class="bk-n">${esc(nameOf(id))}</span>${score}</button>`;
+      };
+      boxes += `<div class="bk-box" style="left:${x}px;top:${y}px;width:${W}px;height:${H}px">${row(tm[0])}${row(tm[1])}</div>`;
+    }
+  });
+  ROUNDS.slice(0, -1).forEach((rd, r) => {
+    for (let i = 0; i < rd.n; i++) {
+      const s1 = pos[`${rd.key}-${i}`];
+      const s2 = pos[`${ROUNDS[r+1].key}-${Math.floor(i / 2)}`];
+      const x1 = s1.x + W, y1 = s1.y + H / 2, xm = x1 + (COLW - W) / 2;
+      const x2 = s2.x, y2 = s2.y + H / 2;
+      svg += `<path fill="none" stroke="#8a6414" stroke-width="2" d="M${x1} ${y1} H${xm} V${y2} H${x2}"/>`;
+    }
+  });
+  const labels = ROUNDS.map((rd, r) => `<div class="bk-lbl" style="left:${r*COLW}px">${rd.label.toUpperCase()}</div>`).join('');
+  const champ = winner('f-0', a);
+  return `
+    ${champ ? `<div class="card" style="text-align:center;border-color:var(--gold)"><div class="muted">JUARA</div><div class="big" style="font-size:26px">${esc(nameOf(champ))}</div></div>` : ''}
+    <div class="bk-wrap"><div class="bk" style="width:${4*COLW}px;height:${colH}px">
+      ${labels}
+      <svg width="${4*COLW}" height="${colH}">${svg}</svg>
+      ${boxes}
+    </div></div>
+    <p class="hint">Geser ke kiri dan kanan untuk melihat semua pusingan. Admin boleh tekan nama pemenang jika perlawanan seri.</p>`;
 }
 
 async function janaDemo() {
@@ -759,6 +927,26 @@ $('app').addEventListener('click', async e => {
       try { await COL.players.doc(p.id).delete(); } catch (err) { showErr(err.message); }
     }
     return;
+  }
+
+  if (id === 'btnMHantar') { const p = byId(me); if (p && mState.mid) sendMatchEnd(p, mState.mid); return; }
+  if (b.dataset.mend !== undefined) {
+    if (mState.dirty && +b.dataset.mend !== endIdx && !confirm('Markah belum dihantar. Tukar End dan buang markah itu?')) return;
+    endIdx = +b.dataset.mend; slotIdx = 0; render(); return;
+  }
+  if (b.dataset.mslot !== undefined) { slotIdx = +b.dataset.mslot; render(); return; }
+  if (b.dataset.mk !== undefined || b.dataset.mclear !== undefined) {
+    const p = byId(me);
+    if (!p || !mState.mid) return;
+    syncM(p, mState.mid);
+    if (sentM(p, mState.mid)[endIdx]) return;
+    if (b.dataset.mk !== undefined) {
+      mState.vals[slotIdx] = b.dataset.mk === 'M' ? 0 : +b.dataset.mk;
+      advanceM();
+    } else {
+      mState.vals[slotIdx] = null;
+    }
+    mState.dirty = true; render(); return;
   }
 
   // Panel markah
