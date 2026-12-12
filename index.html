@@ -1,4 +1,4 @@
-<!doctype html
+<!doctype html>
 <html lang="ms">
 <head>
 <meta charset="utf-8">
@@ -297,6 +297,8 @@ const endsOf = p => {
   return Array.from({length: ENDS}, (_, e) => Array.from({length: ARROWS}, (_, j) => f[e*ARROWS + j] ?? null));
 };
 const endTotal = e => e.reduce((s, v) => s + (v ?? 0), 0);
+// End terbuka pertama: End mesti diisi dan dihantar secara berurutan (1, 2, 3...)
+const openEnd = sent => { const i = sent.findIndex(x => !x); return i < 0 ? sent.length - 1 : i; };
 const countAcara = a => players.filter(p => p.acara === a).length;
 // No. Badan: nombor 1–5 dan huruf A–H (contoh 1A, 3C, 5H). 40 kombinasi setiap acara.
 const BADGES = [];
@@ -401,6 +403,7 @@ function advanceP() {
 }
 function scoreHTML(p, admin) {
   const sent = sentOf(p);
+  if (!admin) { const fo = openEnd(sent); if (endIdx > fo) endIdx = fo; }
   const locked = !admin && (sent[endIdx] || !!brk(p.acara).seeds);
   let vals;
   if (admin) {
@@ -418,7 +421,7 @@ function scoreHTML(p, admin) {
     <div class="card">
       <div class="row"><strong>${esc(p.name)}</strong><span class="pill">${esc(p.acara)} · No. Badan ${p.group || '-'}</span></div>
       <div class="chips">
-        ${endsOf(p).map((x, i) => `<button class="chip" data-end="${i}" aria-pressed="${i === endIdx}">End ${i+1}${sent[i] ? ' ✓' : ''} · ${endTotal(x)}</button>`).join('')}
+        ${endsOf(p).map((x, i) => `<button class="chip" data-end="${i}" ${!admin && i > openEnd(sent) ? 'disabled' : ''} aria-pressed="${i === endIdx}">End ${i+1}${sent[i] ? ' ✓' : ''} · ${endTotal(x)}</button>`).join('')}
       </div>
       <div class="slots">
         ${vals.map((v, j) => `<button class="slot ${j === slotIdx ? 'sel' : ''}" data-slot="${j}" ${locked ? 'disabled' : ''}>${label(v)}</button>`).join('')}
@@ -905,8 +908,11 @@ function matchResult(a, mid, t) {
   for (let e = 0; e < MEND; e++) {
     if (!(sA[e] && sB[e])) break;
     const ea = eSum(A[e]), eb = eSum(B[e]);
+    const last = e === MEND - 1;
+    if (last && ea === eb) break; // Seri End 6: tidak dikira, kedua-dua pihak ulang End 6
     let ra = 0, rb = 0;
-    if (ea > eb) ra = 2; else if (eb > ea) rb = 2; else { ra = 1; rb = 1; }
+    if (last) { if (ea > eb) ra = 1; else rb = 1; }
+    else if (ea > eb) ra = 2; else if (eb > ea) rb = 2; else { ra = 1; rb = 1; }
     pa += ra; pb += rb; totA += ea; totB += eb;
     out.ends.push({e, ea, eb, ra, rb});
     if (pa >= MWIN || pb >= MWIN) {
@@ -973,7 +979,7 @@ function matchTable(p, opp, mid, sent, oppSent, res) {
     const mineSum = sent[e] ? eSum(mine[e]) : '–';
     const oppSum = oppSent[e] ? eSum(theirs[e]) : '–';
     const pts = r ? (meIdx === 0 ? r.ra : r.rb) : '';
-    const st = r ? '' : (sent[e] && !oppSent[e] ? 'menunggu lawan' : (!sent[e] && oppSent[e] ? 'menunggu anda' : ''));
+    const st = r ? '' : (sent[e] && oppSent[e] && e === MEND - 1 ? 'seri, ulang' : (sent[e] && !oppSent[e] ? 'menunggu lawan' : (!sent[e] && oppSent[e] ? 'menunggu anda' : '')));
     return `<tr><td>E${e + 1}</td><td class="num">${mineSum}</td><td class="num">${oppSum}</td><td class="num"><b>${pts}</b> <span class="muted">${st}</span></td></tr>`;
   }).join('');
   return `<div style="overflow-x:auto;margin-top:10px"><table>
@@ -990,7 +996,8 @@ function matchEntryHTML(p, mid) {
   {
     const s0 = mSent(a, mid, p.id);
     const fo = s0.findIndex(x => !x);
-    if (s0[endIdx] && fo >= 0) endIdx = fo;
+    const open = fo < 0 ? MEND - 1 : fo;
+    if (endIdx > open) endIdx = open;
   }
   syncM(p, mid);
   const sent = mSent(a, mid, p.id);
@@ -1006,7 +1013,7 @@ function matchEntryHTML(p, mid) {
   return `
     <div class="card">
       <div class="row"><strong>${esc(p.name)}</strong><span class="pill">Lawan: ${esc(nameOf(opp))}</span></div>
-      <div class="chips">${Array.from({length: MEND}, (_, i) => `<button class="chip" data-mend="${i}" aria-pressed="${i === endIdx}">End ${i+1}${sent[i] ? ' ✓' : ''}</button>`).join('')}</div>
+      <div class="chips">${Array.from({length: MEND}, (_, i) => `<button class="chip" data-mend="${i}" ${i > openEnd(sent) ? 'disabled' : ''} aria-pressed="${i === endIdx}">End ${i+1}${sent[i] ? ' ✓' : ''}</button>`).join('')}</div>
       <div class="slots s3" style="grid-template-columns:repeat(${nArr(endIdx)},1fr);max-width:${nArr(endIdx) === 1 ? 90 : 300}px">${vals.slice(0, nArr(endIdx)).map((v, j) => `<button class="slot ${j === slotIdx ? 'sel' : ''}" data-mslot="${j}" ${locked ? 'disabled' : ''}>${label(v)}</button>`).join('')}</div>
       <div class="keys">${KEYS.map(k => `<button data-mk="${k}" ${locked ? 'disabled' : ''}>${k}</button>`).join('')}</div>
       <div class="row" style="margin-top:10px">
@@ -1022,7 +1029,7 @@ function matchEntryHTML(p, mid) {
         <div style="text-align:right"><div class="muted">Mata lawan</div><div class="big">${oppPts}</div><div class="muted">End dihantar: ${oppSent.filter(Boolean).length}/${MEND}</div></div>
       </div>
       ${matchTable(p, opp, mid, sent, oppSent, res)}
-      <div class="muted" style="margin-top:8px">Menang setiap End: 2 mata · seri: 1 mata · kalah: 0. Pemenang ialah yang capai ${MWIN} mata dahulu.</div>
+      <div class="muted" style="margin-top:8px">Menang setiap End: 2 mata · seri: 1 mata · kalah: 0. End 6 (1 anak panah): menang 1 mata, seri diulang. Pemenang ialah yang capai ${MWIN} mata dahulu.</div>
       ${w ? `<div class="pill" style="margin-top:8px">Pemenang: ${esc(nameOf(w))}</div>` : ''}
     </div>`;
 }
@@ -1035,10 +1042,24 @@ async function sendMatchEnd(p, mid) {
   mState.vals.forEach((v, j) => { sc[e*MARR + j] = v; });
   sent[e] = true;
   const t = teams(mid, a);
+  const oppId = t[0] === p.id ? t[1] : t[0];
+  const payloadScores = {[p.id]: sc}, payloadSent = {[p.id]: sent};
+  if (e === MEND - 1 && oppId && mSent(a, mid, oppId)[e]) {
+    const oppSc = (((mData(a, mid).scores || {})[oppId]) || []).slice();
+    while (oppSc.length < MFLAT) oppSc.push(null);
+    const oppSent = mSent(a, mid, oppId).slice();
+    if (sc[e*MARR] === oppSc[e*MARR]) {
+      // Seri End 6: kosongkan End 6 kedua-dua pihak supaya ulang semula
+      sc[e*MARR] = null; sent[e] = false;
+      oppSc[e*MARR] = null; oppSent[e] = false;
+      payloadScores[oppId] = oppSc; payloadSent[oppId] = oppSent;
+      showErr('Seri End 6. Kedua-dua pemanah perlu ulang End 6.');
+    }
+  }
   try {
     await COL.matches.doc(a + '_' + mid).set({
       acara: a, mid, a: t[0], b: t[1],
-      scores: {[p.id]: sc}, sent: {[p.id]: sent}
+      scores: payloadScores, sent: payloadSent
     }, {merge: true});
     mState.dirty = false;
     if (e < MEND - 1) endIdx = e + 1;
@@ -1348,6 +1369,8 @@ $('app').addEventListener('click', async e => {
   }
   if (id === 'btnMHantar') { const p = byId(me); if (p && mState.mid) sendMatchEnd(p, mState.mid); return; }
   if (b.dataset.mend !== undefined) {
+    const pm = byId(me);
+    if (pm && mState.mid && +b.dataset.mend > openEnd(mSent(pm.acara, mState.mid, pm.id))) return;
     if (mState.dirty && +b.dataset.mend !== endIdx && !confirm('Markah belum dihantar. Tukar End dan buang markah itu?')) return;
     endIdx = +b.dataset.mend; slotIdx = 0; render(); return;
   }
@@ -1372,6 +1395,7 @@ $('app').addEventListener('click', async e => {
   const admin = tab === 'admin';
 
   if (b.dataset.end !== undefined) {
+    if (!admin && +b.dataset.end > openEnd(sentOf(p))) return;
     if (!admin && pState.dirty && +b.dataset.end !== endIdx && !confirm('Markah End ini belum dihantar. Tukar End dan buang markah itu?')) return;
     endIdx = +b.dataset.end;
     slotIdx = 0; render(); return;
