@@ -782,7 +782,9 @@ async function sendEnd() {
 }
 
 // ================= PERLAWANAN PENYINGKIRAN (3 anak panah, 2 mata setiap End, 6 mata menang) =================
-const MEND = 10, MARR = 3, MWIN = 6, MFLAT = MEND * MARR;
+// Setiap End beri jumlah 2 mata (menang 2, atau seri 1+1). Selepas 5 End, jumlah mata 10,
+// jadi perlawanan pasti ada pemenang paling lama pada End ke-6.
+const MEND = 6, MARR = 3, MWIN = 6, MFLAT = MEND * MARR;
 const eSum = e => e.reduce((s, v) => s + (v ?? 0), 0);
 function mData(a, mid) { return matches[a + '_' + mid] || {}; }
 function mScores(a, mid, pid) {
@@ -861,16 +863,39 @@ function advanceM() {
     if (v[j] === null) { slotIdx = j; return; }
   }
 }
+// Jadual mata setiap End: nampak End mana yang sudah dihantar dan menunggu lawan
+function matchTable(p, opp, mid, sent, oppSent, res) {
+  const a = p.acara, t = teams(mid, a), meIdx = t[0] === p.id ? 0 : 1;
+  const mine = mScores(a, mid, p.id), theirs = mScores(a, mid, opp);
+  const rows = Array.from({length: MEND}, (_, e) => {
+    const r = res.ends.find(x => x.e === e);
+    const mineSum = sent[e] ? eSum(mine[e]) : '–';
+    const oppSum = oppSent[e] ? eSum(theirs[e]) : '–';
+    const pts = r ? (meIdx === 0 ? r.ra : r.rb) : '';
+    const st = r ? '' : (sent[e] && !oppSent[e] ? 'menunggu lawan' : (!sent[e] && oppSent[e] ? 'menunggu anda' : ''));
+    return `<tr><td>E${e + 1}</td><td class="num">${mineSum}</td><td class="num">${oppSum}</td><td class="num"><b>${pts}</b> <span class="muted">${st}</span></td></tr>`;
+  }).join('');
+  return `<div style="overflow-x:auto;margin-top:10px"><table>
+    <tr><th>End</th><th class="num">Anda</th><th class="num">Lawan</th><th class="num">Mata</th></tr>${rows}
+  </table></div>`;
+}
+
 function matchEntryHTML(p, mid) {
   const a = p.acara;
   const t = teams(mid, a);
   const opp = t[0] === p.id ? t[1] : t[0];
   if (!opp) return `<div class="card"><div class="title">16 Terbaik</div><p class="muted">Menunggu lawan anda.</p></div>`;
   if (slotIdx >= MARR) slotIdx = 0;
+  {
+    const s0 = mSent(a, mid, p.id);
+    const fo = s0.findIndex(x => !x);
+    if (s0[endIdx] && fo >= 0) endIdx = fo;
+  }
   syncM(p, mid);
   const sent = mSent(a, mid, p.id);
   const oppSent = mSent(a, mid, opp);
-  const locked = sent[endIdx];
+  const decided = !!matchResult(a, mid, t).winner;
+  const locked = sent[endIdx] || decided;
   const vals = mState.vals;
   const complete = vals.every(v => v !== null);
   const res = matchResult(a, mid, t);
@@ -888,13 +913,14 @@ function matchEntryHTML(p, mid) {
         <span class="muted">End ini: ${endTotal(vals)} mata anak panah</span>
       </div>
       <button class="btn gold" id="btnMHantar" ${locked || !complete ? 'disabled' : ''}>${locked ? `End ${endIdx+1} sudah dihantar` : `Hantar End ${endIdx+1}`}</button>
-      <div class="muted" style="margin-top:6px">${locked ? '' : complete ? '' : 'Isi 3 anak panah sebelum menghantar.'}</div>
+      <div class="muted" style="margin-top:6px">${decided ? 'Perlawanan sudah tamat.' : sent[endIdx] && !oppSent[endIdx] ? 'Menunggu lawan hantar End ' + (endIdx + 1) + '.' : !sent[endIdx] && oppSent[endIdx] ? 'Lawan sudah hantar End ' + (endIdx + 1) + '.' : complete ? '' : 'Isi 3 anak panah sebelum menghantar.'}</div>
     </div>
     <div class="card">
       <div class="row" style="align-items:flex-end">
         <div><div class="muted">Mata anda</div><div class="big">${myPts}</div><div class="muted">End dihantar: ${sent.filter(Boolean).length}/${MEND}</div></div>
         <div style="text-align:right"><div class="muted">Mata lawan</div><div class="big">${oppPts}</div><div class="muted">End dihantar: ${oppSent.filter(Boolean).length}/${MEND}</div></div>
       </div>
+      ${matchTable(p, opp, mid, sent, oppSent, res)}
       <div class="muted" style="margin-top:8px">Menang setiap End: 2 mata · seri: 1 mata · kalah: 0. Pemenang ialah yang capai ${MWIN} mata dahulu.</div>
       ${w ? `<div class="pill" style="margin-top:8px">Pemenang: ${esc(nameOf(w))}</div>` : ''}
     </div>`;
