@@ -1080,7 +1080,7 @@ $('app').addEventListener('click', async e => {
     const p = byId(me);
     if (!p || !mState.mid) return;
     syncM(p, mState.mid);
-    if (sentM(p, mState.mid)[endIdx]) return;
+    if (mSent(p.acara, mState.mid, p.id)[endIdx]) return;
     if (b.dataset.mk !== undefined) {
       mState.vals[slotIdx] = b.dataset.mk === 'M' ? 0 : +b.dataset.mk;
       advanceM();
