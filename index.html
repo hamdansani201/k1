@@ -298,8 +298,12 @@ const endsOf = p => {
 };
 const endTotal = e => e.reduce((s, v) => s + (v ?? 0), 0);
 const countAcara = a => players.filter(p => p.acara === a).length;
-const groupCount = (a, g, ex) => players.filter(p => p.acara === a && p.group === g && p.id !== ex).length;
-const nextGroup = a => { for (let g = 1; g <= GROUPS; g++) if (groupCount(a, g) < GSIZE) return g; return null; };
+// No. Badan: nombor 1–5 dan huruf A–H (contoh 1A, 3C, 5H). 40 kombinasi setiap acara.
+const BADGES = [];
+for (let n = 1; n <= 5; n++) for (const L of 'ABCDEFGH') BADGES.push(n + L);
+const takenBadge = (a, ex) => new Set(players.filter(p => p.acara === a && p.id !== ex).map(p => p.group));
+const freeBadges = (a, ex) => { const t = takenBadge(a, ex); return BADGES.filter(b => !t.has(b)); };
+const nextGroup = a => freeBadges(a)[0] || null;
 function totals(p) {
   let t = 0, s7 = 0, done = 0;
   endsOf(p).forEach(e => {
@@ -412,7 +416,7 @@ function scoreHTML(p, admin) {
 
   return `
     <div class="card">
-      <div class="row"><strong>${esc(p.name)}</strong><span class="pill">${esc(p.acara)} · Kumpulan ${p.group || '-'}</span></div>
+      <div class="row"><strong>${esc(p.name)}</strong><span class="pill">${esc(p.acara)} · No. Badan ${p.group || '-'}</span></div>
       <div class="chips">
         ${endsOf(p).map((x, i) => `<button class="chip" data-end="${i}" aria-pressed="${i === endIdx}">End ${i+1}${sent[i] ? ' ✓' : ''} · ${endTotal(x)}</button>`).join('')}
       </div>
@@ -497,6 +501,8 @@ function pesertaView() {
       <input id="nm" type="text" ${full ? 'disabled' : ''}>
       <label for="ract">Acara</label>
       <select id="ract" ${full ? 'disabled' : ''}>${ACARA.map(a => `<option ${a === acara ? 'selected' : ''}>${a}</option>`).join('')}</select>
+      <label for="nb">No. Badan (1A–5H)</label>
+      <select id="nb" ${full ? 'disabled' : ''}>${freeBadges(acara).map(b => `<option value="${b}">${b}</option>`).join('')}</select>
       <label for="pn">PIN 4 digit (untuk isi markah)</label>
       <input id="pn" type="password" inputmode="numeric" maxlength="4" ${full ? 'disabled' : ''}>
       <button class="btn" id="btnDaftar" ${full ? 'disabled' : ''}>Daftar</button>
@@ -550,12 +556,30 @@ function progHTML(p) {
 }
 
 // ================= LANE SCORECARD (awam) =================
+let laneFilter = 'all', nameQuery = '';
 function scorecardView() {
-  const list = ranking(acara);
-  const live = liveMatches(acara);
-  let html = `${errorHTML()}${acaraSelect('acaraSel')}<div style="height:10px"></div>`;
-  if (!list.length) return html + `<p class="hint">Belum ada peserta untuk ${acara}.</p>`;
-  html += list.map(r => {
+  return `${errorHTML()}${acaraSelect('acaraSel')}
+    <div class="row" style="margin-top:10px;gap:8px">
+      <select id="laneSel" aria-label="Lane" style="width:auto;flex:0 0 auto">
+        <option value="all">Semua lane</option>
+        ${[1,2,3,4,5].map(n => `<option value="${n}" ${laneFilter === String(n) ? 'selected' : ''}>Lane ${n}</option>`).join('')}
+      </select>
+      <input id="carian" type="text" placeholder="Cari nama peserta" value="${esc(nameQuery)}" style="flex:1;min-width:160px">
+    </div>
+    <div style="height:10px"></div>
+    <div id="scList">${scorecardList(acara)}</div>`;
+}
+// Senarai kad scorecard. Lane = nombor depan No. Badan (contoh 3C = Lane 3).
+function scorecardList(a) {
+  const all = ranking(a);
+  if (!all.length) return `<p class="hint">Belum ada peserta untuk ${a}.</p>`;
+  const q = nameQuery.trim().toLowerCase();
+  const list = all.filter(r =>
+    (laneFilter === 'all' || String(r.p.group || '')[0] === laneFilter) &&
+    (!q || r.p.name.toLowerCase().includes(q)));
+  if (!list.length) return `<p class="hint">Tiada peserta sepadan dengan carian atau lane ini.</p>`;
+  const live = liveMatches(a);
+  return list.map(r => {
     const ends = endsOf(r.p), sent = sentOf(r.p);
     const isLive = live.some(x => x.t.includes(r.p.id));
     return `<div class="sc">
@@ -563,7 +587,7 @@ function scorecardView() {
         <div class="sc-rank">${r.rank}</div>
         <div class="sc-name">
           <div class="sc-n">${esc(r.p.name)}${isLive ? '<span class="livepill">LIVE</span>' : ''}</div>
-          <div class="muted">${esc(r.p.acara)} · Kumpulan ${r.p.group || '-'}</div>
+          <div class="muted">${esc(r.p.acara)} · No. Badan ${r.p.group || '-'}</div>
         </div>
         <div class="sc-tot"><div class="muted">Jumlah</div><div class="big">${r.t}</div><div class="muted">Jumlah 7: ${r.s7}</div></div>
       </div>
@@ -576,7 +600,6 @@ function scorecardView() {
       </div>
     </div>`;
   }).join('');
-  return html;
 }
 
 function papanView() {
@@ -594,7 +617,7 @@ function papanView() {
     ${!list.length ? `<p class="hint">Belum ada peserta untuk ${acara}.</p>` : `
     <div class="muted" style="margin-bottom:8px">Langsung · ${notDone} masih dalam pertandingan</div>
     <table>
-      <tr><th>No</th><th>Nama</th><th>Kump.</th><th class="num">Jumlah</th><th class="num">Jumlah 7</th><th>Progres</th></tr>
+      <tr><th>No</th><th>Nama</th><th>No. Badan</th><th class="num">Jumlah</th><th class="num">Jumlah 7</th><th>Progres</th></tr>
       ${shown.map((r, i) => {
         const key = acara + '|' + r.p.id;
         const pr = prevRank[key];
@@ -623,7 +646,7 @@ function cetakHTML() {
     <div>KING OF 18M PANGLIMA HITAM 2.0 · Pusingan Kelayakan</div>
     <div style="margin:6px 0 10px">Dicetak: ${new Date().toLocaleDateString('ms-MY')}</div>
     <table>
-      <tr><th>Kedudukan</th><th>Nama</th><th>Kumpulan</th><th>Skor Pusingan Kelayakan</th><th>Jumlah 7</th></tr>
+      <tr><th>Kedudukan</th><th>Nama</th><th>No. Badan</th><th>Skor Pusingan Kelayakan</th><th>Jumlah 7</th></tr>
       ${list.map(r => `<tr><td>${r.rank}</td><td>${esc(r.p.name)}</td><td>${r.p.group || '-'}</td><td>${r.t}</td><td>${r.s7}</td></tr>`).join('')}
     </table>`;
 }
@@ -697,7 +720,7 @@ function adminView() {
       <label for="apn">PIN peserta (4 digit)</label>
       <input id="apn" type="text" inputmode="numeric" maxlength="4" ${full ? 'disabled' : ''}>
       <button class="btn" id="btnAdd" ${full ? 'disabled' : ''}>Tambah ke ${acara}</button>
-      <div class="msg" id="msgAdd">${list.length} daripada ${MAX_PER_ACARA} peserta · ${GROUPS} kumpulan × ${GSIZE}</div>
+      <div class="msg" id="msgAdd">${list.length} daripada ${MAX_PER_ACARA} peserta · No. Badan 1A–5H</div>
     </div>
 
     <div class="card">
@@ -710,11 +733,11 @@ function adminView() {
 
     <div class="card" style="padding:0;overflow-x:auto">
       <table>
-        <tr><th>No</th><th>Nama</th><th>Kump.</th><th class="num">Jumlah</th><th class="num">Jumlah 7</th><th></th></tr>
+        <tr><th>No</th><th>Nama</th><th>No. Badan</th><th class="num">Jumlah</th><th class="num">Jumlah 7</th><th></th></tr>
         ${ranks.map((r, i) => `<tr>
           <td class="rank">${i+1}</td>
           <td>${esc(r.p.name)}</td>
-          <td><select data-grp="${r.p.id}" aria-label="Kumpulan">${Array.from({length: GROUPS}, (_, g) => `<option value="${g+1}" ${r.p.group === g+1 ? 'selected' : ''}>${g+1}</option>`).join('')}</select></td>
+          <td><select data-grp="${r.p.id}" aria-label="No. Badan">${BADGES.map(b => `<option value="${b}" ${r.p.group === b ? 'selected' : ''} ${takenBadge(acara, r.p.id).has(b) ? 'disabled' : ''}>${b}</option>`).join('')}</select></td>
           <td class="num">${r.t}</td>
           <td class="num">${r.s7}</td>
           <td style="white-space:nowrap">
@@ -806,11 +829,12 @@ async function doRegister() {
   if (!nm) { msg.textContent = 'Sila isi nama penuh.'; return; }
   if (!/^\d{4}$/.test(pn)) { msg.textContent = 'PIN mesti 4 digit.'; return; }
   if (countAcara(ac) >= MAX_PER_ACARA) { msg.textContent = 'Acara ini sudah penuh.'; return; }
+  if (!$('nb').value || takenBadge(ac).has($('nb').value)) { msg.textContent = 'Sila pilih No. Badan yang tersedia.'; return; }
   if (players.some(p => p.acara === ac && p.name.toLowerCase() === nm.toLowerCase())) { msg.textContent = 'Nama ini sudah berdaftar untuk acara ini.'; return; }
   const id = 'p' + Date.now().toString(36);
   try {
     await COL.players.doc(id).set({
-      name: nm, acara: ac, group: nextGroup(ac), pinHash: await hashPin(id, pn),
+      name: nm, acara: ac, group: $('nb').value, pinHash: await hashPin(id, pn),
       ends: Array(FLAT).fill(null), sent: Array(ENDS).fill(false), createdAt: TS()
     });
     acara = ac; me = id;
@@ -861,6 +885,8 @@ async function sendEnd() {
 // jadi perlawanan pasti ada pemenang paling lama pada End ke-6.
 const MEND = 6, MARR = 3, MWIN = 6, MFLAT = MEND * MARR;
 const eSum = e => e.reduce((s, v) => s + (v ?? 0), 0);
+// End 1–5: 3 anak panah. End 6: 1 anak panah sahaja.
+const nArr = e => (e === MEND - 1 ? 1 : MARR);
 function mData(a, mid) { return matches[a + '_' + mid] || {}; }
 function mScores(a, mid, pid) {
   const f = ((mData(a, mid).scores || {})[pid]) || [];
@@ -931,10 +957,10 @@ function syncM(p, mid) {
   if (!mState.dirty) mState.vals = srv;
 }
 function advanceM() {
-  const v = mState.vals;
-  if (v.every(x => x !== null)) return;
-  for (let k = 1; k < MARR; k++) {
-    const j = (slotIdx + k) % MARR;
+  const n = nArr(endIdx), v = mState.vals;
+  if (v.slice(0, n).every(x => x !== null)) return;
+  for (let k = 1; k < n; k++) {
+    const j = (slotIdx + k) % n;
     if (v[j] === null) { slotIdx = j; return; }
   }
 }
@@ -972,7 +998,7 @@ function matchEntryHTML(p, mid) {
   const decided = !!matchResult(a, mid, t).winner;
   const locked = sent[endIdx] || decided;
   const vals = mState.vals;
-  const complete = vals.every(v => v !== null);
+  const complete = vals.slice(0, nArr(endIdx)).every(v => v !== null);
   const res = matchResult(a, mid, t);
   const myPts = t[0] === p.id ? res.pts[0] : res.pts[1];
   const oppPts = t[0] === p.id ? res.pts[1] : res.pts[0];
@@ -981,14 +1007,14 @@ function matchEntryHTML(p, mid) {
     <div class="card">
       <div class="row"><strong>${esc(p.name)}</strong><span class="pill">Lawan: ${esc(nameOf(opp))}</span></div>
       <div class="chips">${Array.from({length: MEND}, (_, i) => `<button class="chip" data-mend="${i}" aria-pressed="${i === endIdx}">End ${i+1}${sent[i] ? ' ✓' : ''}</button>`).join('')}</div>
-      <div class="slots s3">${vals.map((v, j) => `<button class="slot ${j === slotIdx ? 'sel' : ''}" data-mslot="${j}" ${locked ? 'disabled' : ''}>${label(v)}</button>`).join('')}</div>
+      <div class="slots s3" style="grid-template-columns:repeat(${nArr(endIdx)},1fr);max-width:${nArr(endIdx) === 1 ? 90 : 300}px">${vals.slice(0, nArr(endIdx)).map((v, j) => `<button class="slot ${j === slotIdx ? 'sel' : ''}" data-mslot="${j}" ${locked ? 'disabled' : ''}>${label(v)}</button>`).join('')}</div>
       <div class="keys">${KEYS.map(k => `<button data-mk="${k}" ${locked ? 'disabled' : ''}>${k}</button>`).join('')}</div>
       <div class="row" style="margin-top:10px">
         <button class="chip" data-mclear="1" ${locked ? 'disabled' : ''}>Padam anak panah</button>
         <span class="muted">End ini: ${endTotal(vals)} mata anak panah</span>
       </div>
       <button class="btn gold" id="btnMHantar" ${locked || !complete ? 'disabled' : ''}>${locked ? `End ${endIdx+1} sudah dihantar` : `Hantar End ${endIdx+1}`}</button>
-      <div class="muted" style="margin-top:6px">${decided ? 'Perlawanan sudah tamat.' : sent[endIdx] && !oppSent[endIdx] ? 'Menunggu lawan hantar End ' + (endIdx + 1) + '.' : !sent[endIdx] && oppSent[endIdx] ? 'Lawan sudah hantar End ' + (endIdx + 1) + '.' : complete ? '' : 'Isi 3 anak panah sebelum menghantar.'}</div>
+      <div class="muted" style="margin-top:6px">${decided ? 'Perlawanan sudah tamat.' : sent[endIdx] && !oppSent[endIdx] ? 'Menunggu lawan hantar End ' + (endIdx + 1) + '.' : !sent[endIdx] && oppSent[endIdx] ? 'Lawan sudah hantar End ' + (endIdx + 1) + '.' : complete ? '' : 'Isi ' + nArr(endIdx) + ' anak panah sebelum menghantar.'}</div>
     </div>
     <div class="card">
       <div class="row" style="align-items:flex-end">
@@ -1005,7 +1031,7 @@ async function sendMatchEnd(p, mid) {
   const sc = (((mData(a, mid).scores || {})[p.id]) || []).slice();
   while (sc.length < MFLAT) sc.push(null);
   const sent = mSent(a, mid, p.id).slice();
-  if (sent[e] || mState.vals.some(v => v === null)) return;
+  if (sent[e] || mState.vals.slice(0, nArr(e)).some(v => v === null)) return;
   mState.vals.forEach((v, j) => { sc[e*MARR + j] = v; });
   sent[e] = true;
   const t = teams(mid, a);
@@ -1027,7 +1053,7 @@ async function adminSetMatch(a, mid, pid, e, j, val) {
   while (f.length < MFLAT) f.push(null);
   f[e*MARR + j] = val;
   const sent = mSent(a, mid, pid).slice();
-  sent[e] = [0, 1, 2].every(k => f[e*MARR + k] !== null);
+  sent[e] = Array.from({length: nArr(e)}, (_, k) => f[e*MARR + k]).every(x => x !== null);
   const t = teams(mid, a);
   try {
     await COL.matches.doc(a + '_' + mid).set({
@@ -1052,8 +1078,8 @@ function adminMatchHTML(a) {
   const rows = Array.from({length: MEND}, (_, e) => `
     <tr>
       <td>End ${e+1}</td>
-      <td>${[0,1,2].map(j => cell(t[0], e, j, A[e][j])).join('')}<span class="muted"> ${eSum(A[e])}</span></td>
-      <td>${[0,1,2].map(j => cell(t[1], e, j, B[e][j])).join('')}<span class="muted"> ${eSum(B[e])}</span></td>
+      <td>${Array.from({length: nArr(e)}, (_, j) => cell(t[0], e, j, A[e][j])).join('')}<span class="muted"> ${eSum(A[e])}</span></td>
+      <td>${Array.from({length: nArr(e)}, (_, j) => cell(t[1], e, j, B[e][j])).join('')}<span class="muted"> ${eSum(B[e])}</span></td>
     </tr>`).join('');
   return `
     <div class="card" style="margin-top:12px">
@@ -1156,18 +1182,13 @@ async function janaDemo() {
   if (!confirm(`Jana ${sedia} peserta ujian untuk ${a}? Markah rawak akan diisi untuk 10 End.`)) return;
   const used = new Set(players.filter(p => p.acara === a).map(p => p.name));
   const names = DEMO_NAMES.filter(n => !used.has(n));
-  const gc = {};
-  for (let g = 1; g <= GROUPS; g++) gc[g] = groupCount(a, g);
+  const free = freeBadges(a);
   const stamp = Date.now().toString(36);
   const batch = fdb.batch();
-  for (let i = 0; i < sedia && i < names.length; i++) {
-    let g = 1;
-    while (g <= GROUPS && gc[g] >= GSIZE) g++;
-    if (g > GROUPS) break;
-    gc[g]++;
+  for (let i = 0; i < sedia && i < names.length && i < free.length; i++) {
     const id = 'd' + stamp + i;
     batch.set(COL.players.doc(id), {
-      name: names[i], acara: a, group: g, pinHash: await hashPin(id, '0000'),
+      name: names[i], acara: a, group: free[i], pinHash: await hashPin(id, '0000'),
       ends: Array.from({length: FLAT}, () => randScore()), sent: Array(ENDS).fill(true),
       demo: true, createdAt: TS()
     });
@@ -1387,6 +1408,7 @@ $('app').addEventListener('click', async e => {
 $('app').addEventListener('change', async e => {
   const t = e.target;
   if (t.id === 'acaraSel') { acara = t.value; render(); return; }
+  if (t.id === 'laneSel') { laneFilter = t.value; $('scList').innerHTML = scorecardList(acara); return; }
   if (t.id === 'ract') { acara = t.value; return; }
 
   if (t.id === 'poster') {
@@ -1424,11 +1446,19 @@ $('app').addEventListener('change', async e => {
 
   if (t.dataset.grp !== undefined) {
     if (!adminOk) return;
-    const p = byId(t.dataset.grp); const g = +t.value;
-    if (groupCount(p.acara, g, p.id) >= GSIZE) { alert(`Kumpulan ${g} sudah penuh (5 orang).`); render(); return; }
+    const p = byId(t.dataset.grp); const g = t.value;
+    if (takenBadge(p.acara, p.id).has(g)) { alert(`No. Badan ${g} sudah digunakan.`); render(); return; }
     try { await COL.players.doc(p.id).update({group: g}); }
     catch (err) { showErr(err.message); }
   }
+});
+
+// Carian nama scorecard (kemas kini senarai sahaja, supaya fokus kekal pada kotak carian)
+$('app').addEventListener('input', e => {
+  if (e.target.id !== 'carian') return;
+  nameQuery = e.target.value;
+  const el = $('scList');
+  if (el) el.innerHTML = scorecardList(acara);
 });
 
 render();
