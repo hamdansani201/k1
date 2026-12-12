@@ -71,6 +71,8 @@ tr.out td{color:var(--muted)}
 .team.tbd{color:var(--muted);font-style:italic}
 .round-h{font-family:"Oswald",Impact,sans-serif;font-size:15px;letter-spacing:.06em;color:var(--gold-d);margin:14px 0 6px}
 .hint{font-size:13px;color:var(--muted);margin:10px 2px}
+.slots.s3{grid-template-columns:repeat(3,1fr);max-width:300px}
+.mcell{font:inherit;font-size:13px;min-width:30px;padding:4px 0;margin-right:3px;border:1px solid var(--line);border-radius:6px;background:#fff;color:var(--ink)}
 .bk-wrap{overflow-x:auto;padding-bottom:8px}
 .bk{position:relative}
 .bk svg{position:absolute;left:0;top:0;pointer-events:none}
@@ -152,7 +154,8 @@ const TS = () => firebase.firestore.FieldValue.serverTimestamp();
 
 // ================= KEADAAN =================
 let players = [], brackets = {}, matches = {}, poster = null, playersLoaded = false;
-let mState = {mid: null, e: 0, vals: Array(ARROWS).fill(null), dirty: false};
+let mState = {mid: null, e: 0, vals: [], dirty: false};
+let adminMid = null;
 let adminOk = false, errMsg = '', errTimer = null, pendingRender = false;
 let tab = 'peserta', board = 'semua', acara = 'Recurve';
 let me = null;
@@ -447,6 +450,7 @@ function jadualView() {
   }
   out += `<div class="muted" style="margin:10px 0 4px">Seeding dikunci · 1 lawan 16, 2 lawan 15, dan seterusnya. Ranking 1 dan 2 hanya bertemu di final.</div>`;
   out += bracketHTML(acara, adminOk);
+  if (adminOk) out += adminMatchHTML(acara);
   return out;
 }
 
@@ -643,24 +647,54 @@ async function sendEnd() {
   } catch (err) { showErr('Gagal hantar End: ' + err.message); }
 }
 
-// ================= PAPAN PERLAWANAN (16 TERBAIK) =================
-function matchData(a, mid) { return matches[a + '_' + mid] || {}; }
-function matchTotals(a, mid, pid) {
-  const f = (matchData(a, mid).scores || {})[pid] || [];
-  const ends = Array.from({length: ENDS}, (_, e) => Array.from({length: ARROWS}, (_, j) => f[e*ARROWS + j] ?? null));
-  let t = 0, s7 = 0;
-  ends.forEach(e => { t += endTotal(e); s7 += e.filter(v => v === 7).length; });
-  const sent = ((matchData(a, mid).sent || {})[pid]) || Array(ENDS).fill(false);
-  return {t, s7, sentCount: sent.filter(Boolean).length, done: sent.every(Boolean)};
+// ================= PERLAWANAN PENYINGKIRAN (3 anak panah, 2 mata setiap End, 6 mata menang) =================
+const MEND = 10, MARR = 3, MWIN = 6, MFLAT = MEND * MARR;
+const eSum = e => e.reduce((s, v) => s + (v ?? 0), 0);
+function mData(a, mid) { return matches[a + '_' + mid] || {}; }
+function mScores(a, mid, pid) {
+  const f = ((mData(a, mid).scores || {})[pid]) || [];
+  return Array.from({length: MEND}, (_, e) => Array.from({length: MARR}, (_, j) => f[e*MARR + j] ?? null));
 }
-// Pemenang automatik: jumlah tertinggi, kemudian Jumlah 7. Seri penuh diputuskan admin.
-function autoWinner(mid, a, t) {
-  const A = matchTotals(a, mid, t[0]), B = matchTotals(a, mid, t[1]);
-  if (!A.done || !B.done) return null;
-  if (A.t !== B.t) return A.t > B.t ? t[0] : t[1];
-  if (A.s7 !== B.s7) return A.s7 > B.s7 ? t[0] : t[1];
-  return null;
+function mSent(a, mid, pid) {
+  return ((mData(a, mid).sent || {})[pid]) || Array(MEND).fill(false);
 }
+// Keputusan perlawanan: setiap End dikira hanya bila kedua-dua pemanah sudah hantar End itu
+function matchResult(a, mid, t) {
+  const out = {ends: [], pts: [0, 0], winner: null, decided: false};
+  if (!t[0] || !t[1]) return out;
+  const A = mScores(a, mid, t[0]), B = mScores(a, mid, t[1]);
+  const sA = mSent(a, mid, t[0]), sB = mSent(a, mid, t[1]);
+  let pa = 0, pb = 0, totA = 0, totB = 0;
+  for (let e = 0; e < MEND; e++) {
+    if (!(sA[e] && sB[e])) break;
+    const ea = eSum(A[e]), eb = eSum(B[e]);
+    let ra = 0, rb = 0;
+    if (ea > eb) ra = 2; else if (eb > ea) rb = 2; else { ra = 1; rb = 1; }
+    pa += ra; pb += rb; totA += ea; totB += eb;
+    out.ends.push({e, ea, eb, ra, rb});
+    if (pa >= MWIN || pb >= MWIN) {
+      if (pa >= MWIN && pb < MWIN) out.winner = t[0];
+      else if (pb >= MWIN && pa < MWIN) out.winner = t[1];
+      else {
+        // Kedua-dua capai 6 pada End yang sama: jumlah anak panah, kemudian Jumlah 7
+        const s7A = A.slice(0, out.ends.length).flat().filter(v => v === 7).length;
+        const s7B = B.slice(0, out.ends.length).flat().filter(v => v === 7).length;
+        if (totA !== totB) out.winner = totA > totB ? t[0] : t[1];
+        else if (s7A !== s7B) out.winner = s7A > s7B ? t[0] : t[1];
+      }
+      break;
+    }
+  }
+  out.pts = [pa, pb];
+  // Selepas 10 End tanpa pemenang: mata, kemudian jumlah anak panah
+  if (!out.winner && out.ends.length === MEND) {
+    if (pa !== pb) out.winner = pa > pb ? t[0] : t[1];
+    else if (totA !== totB) out.winner = totA > totB ? t[0] : t[1];
+  }
+  out.decided = !!out.winner;
+  return out;
+}
+function autoWinner(mid, a, t) { return matchResult(a, mid, t).winner; }
 function matchStarted(a) {
   return Object.keys(matches).some(k => k.startsWith(a + '_') &&
     Object.values(matches[k].sent || {}).some(s => s.some(Boolean)));
@@ -677,22 +711,19 @@ function myMatch(a, pid) {
   }
   return found;
 }
-function sentM(p, mid) {
-  return ((matchData(p.acara, mid).sent || {})[p.id]) || Array(ENDS).fill(false);
-}
 function syncM(p, mid) {
-  const sc = ((matchData(p.acara, mid).scores || {})[p.id]) || [];
-  const srv = Array.from({length: ARROWS}, (_, j) => sc[endIdx*ARROWS + j] ?? null);
+  const sc = ((mData(p.acara, mid).scores || {})[p.id]) || [];
+  const srv = Array.from({length: MARR}, (_, j) => sc[endIdx*MARR + j] ?? null);
   if (mState.mid !== mid || mState.e !== endIdx) {
-    mState = {mid, e: endIdx, vals: Array(ARROWS).fill(null), dirty: false};
+    mState = {mid, e: endIdx, vals: Array(MARR).fill(null), dirty: false};
   }
   if (!mState.dirty) mState.vals = srv;
 }
 function advanceM() {
   const v = mState.vals;
   if (v.every(x => x !== null)) return;
-  for (let k = 1; k < ARROWS; k++) {
-    const j = (slotIdx + k) % ARROWS;
+  for (let k = 1; k < MARR; k++) {
+    const j = (slotIdx + k) % MARR;
     if (v[j] === null) { slotIdx = j; return; }
   }
 }
@@ -701,41 +732,46 @@ function matchEntryHTML(p, mid) {
   const t = teams(mid, a);
   const opp = t[0] === p.id ? t[1] : t[0];
   if (!opp) return `<div class="card"><div class="title">16 Terbaik</div><p class="muted">Menunggu lawan anda.</p></div>`;
+  if (slotIdx >= MARR) slotIdx = 0;
   syncM(p, mid);
-  const sent = sentM(p, mid);
+  const sent = mSent(a, mid, p.id);
+  const oppSent = mSent(a, mid, opp);
   const locked = sent[endIdx];
   const vals = mState.vals;
   const complete = vals.every(v => v !== null);
-  const mine = matchTotals(a, mid, p.id), theirs = matchTotals(a, mid, opp);
+  const res = matchResult(a, mid, t);
+  const myPts = t[0] === p.id ? res.pts[0] : res.pts[1];
+  const oppPts = t[0] === p.id ? res.pts[1] : res.pts[0];
   const w = winner(mid, a);
   return `
     <div class="card">
       <div class="row"><strong>${esc(p.name)}</strong><span class="pill">Lawan: ${esc(nameOf(opp))}</span></div>
-      <div class="chips">${Array.from({length: ENDS}, (_, i) => `<button class="chip" data-mend="${i}" aria-pressed="${i === endIdx}">End ${i+1}${sent[i] ? ' ✓' : ''}</button>`).join('')}</div>
-      <div class="slots">${vals.map((v, j) => `<button class="slot ${j === slotIdx ? 'sel' : ''}" data-mslot="${j}" ${locked ? 'disabled' : ''}>${label(v)}</button>`).join('')}</div>
+      <div class="chips">${Array.from({length: MEND}, (_, i) => `<button class="chip" data-mend="${i}" aria-pressed="${i === endIdx}">End ${i+1}${sent[i] ? ' ✓' : ''}</button>`).join('')}</div>
+      <div class="slots s3">${vals.map((v, j) => `<button class="slot ${j === slotIdx ? 'sel' : ''}" data-mslot="${j}" ${locked ? 'disabled' : ''}>${label(v)}</button>`).join('')}</div>
       <div class="keys">${KEYS.map(k => `<button data-mk="${k}" ${locked ? 'disabled' : ''}>${k}</button>`).join('')}</div>
       <div class="row" style="margin-top:10px">
         <button class="chip" data-mclear="1" ${locked ? 'disabled' : ''}>Padam anak panah</button>
-        <span class="muted">End ini: ${endTotal(vals)} mata</span>
+        <span class="muted">End ini: ${endTotal(vals)} mata anak panah</span>
       </div>
       <button class="btn gold" id="btnMHantar" ${locked || !complete ? 'disabled' : ''}>${locked ? `End ${endIdx+1} sudah dihantar` : `Hantar End ${endIdx+1}`}</button>
+      <div class="muted" style="margin-top:6px">${locked ? '' : complete ? '' : 'Isi 3 anak panah sebelum menghantar.'}</div>
     </div>
     <div class="card">
       <div class="row" style="align-items:flex-end">
-        <div><div class="muted">Anda</div><div class="big">${mine.t}</div><div class="muted">Jumlah 7: ${mine.s7} · End ${mine.sentCount}/${ENDS}</div></div>
-        <div style="text-align:right"><div class="muted">Lawan</div><div class="big">${theirs.t}</div><div class="muted">Jumlah 7: ${theirs.s7} · End ${theirs.sentCount}/${ENDS}</div></div>
+        <div><div class="muted">Mata anda</div><div class="big">${myPts}</div><div class="muted">End dihantar: ${sent.filter(Boolean).length}/${MEND}</div></div>
+        <div style="text-align:right"><div class="muted">Mata lawan</div><div class="big">${oppPts}</div><div class="muted">End dihantar: ${oppSent.filter(Boolean).length}/${MEND}</div></div>
       </div>
-      ${w ? `<div class="pill" style="margin-top:8px">Pemenang: ${esc(nameOf(w))}</div>`
-          : `<div class="muted" style="margin-top:8px">Pemenang: jumlah tertinggi, kemudian Jumlah 7.</div>`}
+      <div class="muted" style="margin-top:8px">Menang setiap End: 2 mata · seri: 1 mata · kalah: 0. Pemenang ialah yang capai ${MWIN} mata dahulu.</div>
+      ${w ? `<div class="pill" style="margin-top:8px">Pemenang: ${esc(nameOf(w))}</div>` : ''}
     </div>`;
 }
 async function sendMatchEnd(p, mid) {
   const a = p.acara, e = endIdx;
-  const sc = (((matchData(a, mid).scores || {})[p.id]) || []).slice();
-  while (sc.length < FLAT) sc.push(null);
-  const sent = sentM(p, mid).slice();
+  const sc = (((mData(a, mid).scores || {})[p.id]) || []).slice();
+  while (sc.length < MFLAT) sc.push(null);
+  const sent = mSent(a, mid, p.id).slice();
   if (sent[e] || mState.vals.some(v => v === null)) return;
-  mState.vals.forEach((v, j) => { sc[e*ARROWS + j] = v; });
+  mState.vals.forEach((v, j) => { sc[e*MARR + j] = v; });
   sent[e] = true;
   const t = teams(mid, a);
   try {
@@ -744,11 +780,59 @@ async function sendMatchEnd(p, mid) {
       scores: {[p.id]: sc}, sent: {[p.id]: sent}
     }, {merge: true});
     mState.dirty = false;
-    if (e < ENDS - 1) endIdx = e + 1;
+    if (e < MEND - 1) endIdx = e + 1;
     slotIdx = 0;
     render();
   } catch (err) { showErr('Gagal hantar End perlawanan: ' + err.message); }
 }
+
+// Admin: lihat dan betulkan markah setiap anak panah perlawanan
+async function adminSetMatch(a, mid, pid, e, j, val) {
+  const f = (((mData(a, mid).scores || {})[pid]) || []).slice();
+  while (f.length < MFLAT) f.push(null);
+  f[e*MARR + j] = val;
+  const sent = mSent(a, mid, pid).slice();
+  sent[e] = [0, 1, 2].every(k => f[e*MARR + k] !== null);
+  const t = teams(mid, a);
+  try {
+    await COL.matches.doc(a + '_' + mid).set({
+      acara: a, mid, a: t[0], b: t[1], scores: {[pid]: f}, sent: {[pid]: sent}
+    }, {merge: true});
+  } catch (err) { showErr('Gagal simpan markah perlawanan: ' + err.message); }
+}
+function adminMatchHTML(a) {
+  const opts = [];
+  ROUNDS.forEach(rd => {
+    for (let i = 0; i < rd.n; i++) {
+      const mid = `${rd.key}-${i}`, t = teams(mid, a);
+      if (t[0] && t[1]) opts.push({mid, text: `${rd.label} · ${nameOf(t[0])} v ${nameOf(t[1])}`});
+    }
+  });
+  if (!opts.length) return '';
+  if (!adminMid || !opts.some(o => o.mid === adminMid)) adminMid = opts[0].mid;
+  const t = teams(adminMid, a);
+  const res = matchResult(a, adminMid, t);
+  const A = mScores(a, adminMid, t[0]), B = mScores(a, adminMid, t[1]);
+  const cell = (pid, e, j, v) => `<button class="mcell" data-medit="${adminMid}|${pid}|${e}|${j}">${label(v)}</button>`;
+  const rows = Array.from({length: MEND}, (_, e) => `
+    <tr>
+      <td>End ${e+1}</td>
+      <td>${[0,1,2].map(j => cell(t[0], e, j, A[e][j])).join('')}<span class="muted"> ${eSum(A[e])}</span></td>
+      <td>${[0,1,2].map(j => cell(t[1], e, j, B[e][j])).join('')}<span class="muted"> ${eSum(B[e])}</span></td>
+    </tr>`).join('');
+  return `
+    <div class="card" style="margin-top:12px">
+      <div class="title">Markah perlawanan (Admin)</div>
+      <select id="mpick">${opts.map(o => `<option value="${o.mid}" ${o.mid === adminMid ? 'selected' : ''}>${esc(o.text)}</option>`).join('')}</select>
+      <div class="row" style="margin:8px 0"><span class="muted">${esc(nameOf(t[0]))}: ${res.pts[0]} mata</span><span class="muted">${esc(nameOf(t[1]))}: ${res.pts[1]} mata</span></div>
+      <div style="overflow-x:auto"><table>
+        <tr><th>End</th><th>${esc(nameOf(t[0]))}</th><th>${esc(nameOf(t[1]))}</th></tr>
+        ${rows}
+      </table></div>
+      <p class="hint">Tekan mana-mana anak panah untuk isi atau betulkan. Kosongkan dengan membiarkan ruang kosong. Perubahan disimpan serta-merta.</p>
+    </div>`;
+}
+
 function bracketHTML(a, adminMode) {
   const W = 150, H = 62, GAP = 14, COLW = 178, TOPPAD = 26;
   const colH = 8 * (H + GAP) + TOPPAD;
@@ -761,13 +845,14 @@ function bracketHTML(a, adminMode) {
       const x = r * COLW, y = TOPPAD + (i + 0.5) * sp - H / 2;
       pos[mid] = {x, y};
       const tm = teams(mid, a), w = winner(mid, a);
-      const row = id => {
+      const res = matchResult(a, mid, tm);
+      const row = (id, idx) => {
         if (!id) return `<button class="bk-row tbd" disabled>Menunggu</button>`;
-        const mt = matchTotals(a, mid, id);
-        const score = mt.sentCount ? `<span>${mt.t}</span>` : '';
+        const pts = res.pts[idx];
+        const score = (res.ends.length) ? `<span>${pts}</span>` : '';
         return `<button class="bk-row ${w === id ? 'won' : ''}" data-win="${mid}|${id}" ${adminMode ? '' : 'disabled'}><span class="bk-n">${esc(nameOf(id))}</span>${score}</button>`;
       };
-      boxes += `<div class="bk-box" style="left:${x}px;top:${y}px;width:${W}px;height:${H}px">${row(tm[0])}${row(tm[1])}</div>`;
+      boxes += `<div class="bk-box" style="left:${x}px;top:${y}px;width:${W}px;height:${H}px">${row(tm[0], 0)}${row(tm[1], 1)}</div>`;
     }
   });
   ROUNDS.slice(0, -1).forEach((rd, r) => {
@@ -788,7 +873,7 @@ function bracketHTML(a, adminMode) {
       <svg width="${4*COLW}" height="${colH}">${svg}</svg>
       ${boxes}
     </div></div>
-    <p class="hint">Geser ke kiri dan kanan untuk melihat semua pusingan. Admin boleh tekan nama pemenang jika perlawanan seri.</p>`;
+    <p class="hint">Angka pada setiap pasukan ialah mata perlawanan. Geser ke kiri dan kanan untuk melihat semua pusingan.</p>`;
 }
 
 async function janaDemo() {
@@ -929,6 +1014,19 @@ $('app').addEventListener('click', async e => {
     return;
   }
 
+  if (b.dataset.medit !== undefined) {
+    if (!adminOk) return;
+    const [mid, pid, e, j] = b.dataset.medit.split('|');
+    const cur = label(mScores(acara, mid, pid)[+e][+j]);
+    const inp = prompt('Markah anak panah: 0-7, M untuk 0, atau kosongkan', cur === '–' ? '' : cur);
+    if (inp === null) return;
+    const s = inp.trim().toUpperCase();
+    let val = null;
+    if (s === 'M') val = 0;
+    else if (/^[0-7]$/.test(s)) val = +s;
+    else if (s !== '') { alert('Masukkan 0 hingga 7, M, atau kosongkan.'); return; }
+    return adminSetMatch(acara, mid, pid, +e, +j, val);
+  }
   if (id === 'btnMHantar') { const p = byId(me); if (p && mState.mid) sendMatchEnd(p, mState.mid); return; }
   if (b.dataset.mend !== undefined) {
     if (mState.dirty && +b.dataset.mend !== endIdx && !confirm('Markah belum dihantar. Tukar End dan buang markah itu?')) return;
@@ -1019,6 +1117,7 @@ $('app').addEventListener('change', async e => {
     return;
   }
 
+  if (t.id === 'mpick') { adminMid = t.value; render(); return; }
   if (t.dataset.time !== undefined) {
     if (!adminOk) return;
     const b = brk(acara);
