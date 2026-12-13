@@ -254,6 +254,7 @@ const R16 = [[1,16],[3,14],[5,12],[7,10],[8,9],[6,11],[4,13],[2,15]];
 const QF_FEED = [[0,1],[2,3],[4,5],[6,7]];
 const SF_FEED = [[0,1],[2,3]];
 const ROUNDS = [{key:'r16',label:'16 Terbaik',n:8},{key:'qf',label:'8 Terbaik',n:4},{key:'sf',label:'4 Terbaik',n:2},{key:'f',label:'Final',n:1}];
+const ROUNDS_ALL = [...ROUNDS, {key:'tp', label:'Perebutan Tempat 3 & 4', n:1}];
 
 // ---- Data ujian (untuk Admin sahaja) ----
 const DEMO_NAMES = ['Ahmad Fauzi','Azman Lee','Bakri Hamid','Chong Wei','Danial Razak','Effendi Ali','Faizal Omar','Ghazali Ahmad','Hafiz Rosli','Ikmal Nasir','Jamil Daud','Khairul Anwar','Lokman Hakim','Mazlan Yusof','Nazri Idris','Osman Taib','Pauzi Hassan','Qasim Malik','Razak Ismail','Shamsul Bahari','Taufik Amin','Usman Jaafar','Valentine Jimmy','Wan Azlan','Yusri Kassim','Zainal Abidin','Adam Rahim','Borhan Sulaiman','Wahid Daud','Daniel Ong','Edrick Tan','Fadhil Musa','Gunalan Raj','Haziq Salleh','Irfan Zakaria','Jefri Sani','Kamarudin Ong','Luqman Yahya','Mohd Nizam','Noor Hisham'];
@@ -361,6 +362,65 @@ function getPhoto(pid, e) {
   return null;
 }
 
+// ================= SHOOTOFF KEDUDUKAN KE-16 =================
+// Seri pada kedudukan ke-16 (jumlah dan Jumlah 7 sama): 1 anak panah setiap peserta yang seri.
+const soData = a => matches['so_' + a] || {};
+function soVal(a, pid) { const v = (soData(a).scores || {})[pid]; return v === undefined || v === null ? null : v; }
+function cutInfo(a) {
+  const list = ranking(a);
+  if (list.length < TOP) return {need: false, tied: [], spots: 0};
+  const cut = list[TOP - 1];
+  const tied = list.filter(r => r.t === cut.t && r.s7 === cut.s7);
+  const above = list.filter(r => r.t > cut.t || (r.t === cut.t && r.s7 > cut.s7)).length;
+  const spots = TOP - above;
+  return {need: tied.length > spots, tied, spots};
+}
+function shootoffStatus(a) {
+  const info = cutInfo(a);
+  if (!info.need) return {ok: true, msg: ''};
+  const missing = info.tied.filter(r => soVal(a, r.p.id) === null);
+  if (missing.length) return {ok: false, msg: 'Shootoff belum lengkap: ' + missing.map(r => r.p.name).join(', ')};
+  const sorted = info.tied.slice().sort((x, y) => soVal(a, y.p.id) - soVal(a, x.p.id));
+  const vb = soVal(a, sorted[info.spots - 1].p.id), vn = soVal(a, sorted[info.spots].p.id);
+  if (vb === vn && !soData(a).pick) return {ok: false, msg: 'Seri shootoff: admin perlu pilih pemenang.'};
+  return {ok: true, msg: ''};
+}
+// Susunan benih: jumlah, Jumlah 7, kemudian shootoff, kemudian pilihan admin
+function seedList(a) {
+  const pick = soData(a).pick || null;
+  return ranking(a).sort((x, y) =>
+    (y.t - x.t) || (y.s7 - x.s7) ||
+    ((soVal(a, y.p.id) ?? -1) - (soVal(a, x.p.id) ?? -1)) ||
+    ((y.p.id === pick) - (x.p.id === pick)));
+}
+function shootoffPanel(p) {
+  const info = cutInfo(p.acara);
+  if (!info.need || brk(p.acara).seeds || !info.tied.some(r => r.p.id === p.id)) return '';
+  const v = soVal(p.acara, p.id);
+  if (v !== null) {
+    return `<div class="card"><div class="title">Shootoff kedudukan ke-16</div>
+      <p class="muted">Anda sudah hantar <b>${label(v)}</b>. Menunggu keputusan admin.</p></div>`;
+  }
+  return `<div class="card" style="border-color:var(--gold)"><div class="title">Shootoff kedudukan ke-16</div>
+    <p class="muted">Anda seri dengan peserta lain pada kedudukan ke-16. Hantar 1 anak panah. Markah tertinggi layak.</p>
+    <div class="keys">${KEYS.map(k => `<button data-so="${k}">${k}</button>`).join('')}</div></div>`;
+}
+function shootoffAdminHTML(a) {
+  const info = cutInfo(a);
+  if (!info.need) return '';
+  const pick = soData(a).pick || '';
+  return `<div class="muted" style="margin:8px 0">Shootoff kedudukan ke-16 (${info.spots} tempat, ${info.tied.length} peserta seri):</div>
+    <table>${info.tied.map(r => `<tr><td>${esc(r.p.name)}</td><td class="num">${label(soVal(a, r.p.id))}</td></tr>`).join('')}</table>
+    <label for="sopick">Pemenang seri (jika nilai sama)</label>
+    <select id="sopick" data-sopick="1"><option value="">– tiada –</option>${info.tied.map(r => `<option value="${r.p.id}" ${pick === r.p.id ? 'selected' : ''}>${esc(r.p.name)}</option>`).join('')}</select>
+    <button class="btn small danger" id="btnSoReset" style="margin-top:8px">Reset shootoff</button>`;
+}
+// Kalah separuh akhir (untuk perebutan tempat 3 & 4)
+function loserOf(mid, a) {
+  const t = teams(mid, a), w = winner(mid, a);
+  return w ? (t.find(x => x && x !== w) || null) : null;
+}
+
 // ================= BRACKET =================
 const brk = a => {
   const b = brackets[a] || {};
@@ -373,6 +433,7 @@ function teams(mid, a) {
   if (r === 'r16') return [b.seeds[R16[i][0] - 1], b.seeds[R16[i][1] - 1]];
   if (r === 'qf') return QF_FEED[i].map(j => winner('r16-' + j, a));
   if (r === 'sf') return SF_FEED[i].map(j => winner('qf-' + j, a));
+  if (r === 'tp') return [loserOf('sf-0', a), loserOf('sf-1', a)];
   return [winner('sf-0', a), winner('sf-1', a)];
 }
 function winner(mid, a) {
@@ -465,6 +526,17 @@ function posterHTML() {
 function errorHTML() { return errMsg ? `<div class="err">${esc(errMsg)}</div>` : ''; }
 
 // Notifikasi status peserta selepas seeding dikunci
+// Mesej pencapaian peserta (ikut pusingan paling jauh yang dicapai)
+function achievement(a, pid) {
+  if (winner('f-0', a) === pid) return {msg: 'TAHNIAH KING PANGLIMA HITAM 2.0!!!'};
+  if (teams('f-0', a).includes(pid)) return {msg: 'Tahniah Anda Mara Ke Final'};
+  if (teams('tp-0', a).includes(pid)) return {msg: 'Tahniah Anda Mara ke 3 dan 4'};
+  for (let i = 0; i < 4; i++) if (winner('qf-' + i, a) === pid) return {msg: 'Tahniah Anda Mara Ke Best 4'};
+  for (let i = 0; i < 8; i++) if (winner('r16-' + i, a) === pid) return {msg: 'Tahniah Anda Mara Ke Best 8'};
+  return {msg: 'Tahniah Anda Mara Best 16'};
+}
+
+// Notifikasi status peserta selepas seeding dikunci
 function statusBanner(p) {
   const a = p.acara, b = brk(a);
   if (!b.seeds) return '';
@@ -473,18 +545,37 @@ function statusBanner(p) {
     return `<div class="card"><div class="title">Pusingan kelayakan ditutup</div>
       <p class="muted">Anda tidak layak ke 16 terbaik untuk ${esc(a)}. Terima kasih kerana menyertai.</p></div>`;
   }
-  const mid = myMatch(a, p.id);
-  const w = mid ? winner(mid, a) : null;
-  if (w && w !== p.id) {
-    return `<div class="card"><div class="title">Tersingkir</div>
-      <p class="muted">Anda layak sebagai seeding ${seedNo + 1}, tetapi tersingkir pada pusingan ini.</p></div>`;
+  const card = (title, body, gold) => `<div class="card"${gold ? ' style="border-color:var(--gold)"' : ''}>
+    <div class="title">${title}</div><p class="muted">${body}</p></div>`;
+  // Peringkat terakhir peserta dalam bracket (susunan: 16 terbaik → 8 → 4 → tempat 3&4 / final)
+  const order = ROUNDS_ALL.flatMap(rd => Array.from({length: rd.n}, (_, i) => `${rd.key}-${i}`));
+  const mids = order.filter(m => teams(m, a).includes(p.id));
+  const last = mids[mids.length - 1] || 'r16-0';
+  const w = winner(last, a);
+  const lost = !!w && w !== p.id;
+  const key = last.split('-')[0];
+  if (key === 'r16') {
+    if (lost) return card('Tersingkir', `Anda tersingkir pada pusingan 16 terbaik (seeding ${seedNo + 1}).`);
+    return card('Tahniah Anda Mara Best 16', `Seeding ${seedNo + 1} dalam ${esc(a)}. Isi markah perlawanan anda di bawah.`, true);
   }
-  if (mid && mid.startsWith('f-') && w === p.id) {
-    return `<div class="card" style="border-color:var(--gold)"><div class="title">Juara!</div>
-      <p class="muted">Tahniah. Anda juara ${esc(a)}.</p></div>`;
+  if (key === 'qf') {
+    if (lost) return card('Tersingkir', 'Anda tersingkir pada pusingan 8 terbaik.');
+    return card('Tahniah Anda Mara Ke Best 8', `Isi markah perlawanan anda di bawah.`, true);
   }
-  return `<div class="card" style="border-color:var(--gold)"><div class="title">Layak ke 16 terbaik</div>
-    <p class="muted">Seeding ${seedNo + 1} dalam ${esc(a)}. Isi markah perlawanan anda di bawah.</p></div>`;
+  if (key === 'sf') {
+    if (lost) return card('Tersingkir', 'Anda tersingkir pada pusingan 4 terbaik.');
+    return card('Tahniah Anda Mara Ke Best 4', 'Isi markah perlawanan anda di bawah.', true);
+  }
+  if (key === 'f') {
+    if (w === p.id) return `<div class="card" style="border-color:var(--gold)"><div class="title">TAHNIAH TAHNIAH TAHNIAH!!!</div><p class="muted"><b>ANDA KING PANGLIMA HITAM 2.0</b></p></div>`;
+    if (lost) return card('Tersingkir', 'Anda tewas di Final.');
+    return card('Tahniah Anda Mara Ke Final', 'Isi markah perlawanan Final anda di bawah.', true);
+  }
+  if (key === 'tp') {
+    if (w) return card(w === p.id ? 'Tahniah! Tempat ke-3' : 'Tempat ke-4', `Perebutan tempat 3 dan 4 ${esc(a)} telah tamat.`);
+    return card('Tahniah Anda Mara Ke Pemilihan 3 dan 4', 'Isi markah perebutan tempat 3 dan 4 anda di bawah.', true);
+  }
+  return '';
 }
 
 function pesertaView() {
@@ -494,6 +585,7 @@ function pesertaView() {
     return `${errorHTML()}${posterHTML()}
       <div class="row" style="margin-bottom:10px"><span class="muted">Anda log masuk · ${esc(p.name)}</span><button class="btn small ghost" id="btnLogout">Keluar</button></div>
       ${statusBanner(p)}
+      ${shootoffPanel(p)}
       ${myMatch(p.acara, p.id) ? matchEntryHTML(p, myMatch(p.acara, p.id)) : scoreHTML(p, false)}`;
   }
   const full = countAcara(acara) >= MAX_PER_ACARA;
@@ -528,7 +620,7 @@ function pesertaView() {
 // Perlawanan langsung: sekurang-kurangnya satu End sudah dihantar, belum ada pemenang
 function liveMatches(a) {
   const out = [];
-  ROUNDS.forEach(rd => {
+  ROUNDS_ALL.forEach(rd => {
     for (let i = 0; i < rd.n; i++) {
       const mid = `${rd.key}-${i}`, t = teams(mid, a);
       if (!t[0] || !t[1] || winner(mid, a)) continue;
@@ -754,14 +846,15 @@ function adminView() {
 
     <div class="card">
       <div class="title">16 terbaik · ${acara}</div>
+      ${shootoffAdminHTML(acara)}
       ${b.seeds
         ? `<p class="muted">Seeding sudah dikunci.</p>
            <button class="btn gold" id="btnBuka">Buka semula kunci</button>
            <button class="btn danger" id="btnResetPerlawanan" style="margin-top:8px">Reset data perlawanan sahaja</button>
            <div class="msg">Buka semula kunci atau reset akan memadam semua markah perlawanan dan keputusan bracket. Kelayakan tidak terjejas.</div>`
         : `<p class="muted">Kunci seeding selepas semua pemanah selesai.</p>
-           <button class="btn gold" id="btnKunci" ${ranks.length < TOP ? 'disabled' : ''}>Kunci 16 terbaik</button>
-           <div class="msg">${ranks.length < TOP ? `Perlu sekurang-kurangnya 16 peserta (ada ${ranks.length}).` : ''}</div>`}
+           <button class="btn gold" id="btnKunci" ${ranks.length < TOP || !shootoffStatus(acara).ok ? 'disabled' : ''}>Kunci 16 terbaik</button>
+           <div class="msg">${ranks.length < TOP ? `Perlu sekurang-kurangnya 16 peserta (ada ${ranks.length}).` : shootoffStatus(acara).msg}</div>`}
     </div>
 
     ${picked && picked.acara === acara
@@ -945,7 +1038,7 @@ function matchStarted(a) {
 function myMatch(a, pid) {
   if (!brk(a).seeds) return null;
   let found = null;
-  for (const rd of ROUNDS) for (let i = 0; i < rd.n; i++) {
+  for (const rd of ROUNDS_ALL) for (let i = 0; i < rd.n; i++) {
     const mid = `${rd.key}-${i}`;
     if (teams(mid, a).includes(pid)) {
       if (!winner(mid, a)) return mid;
@@ -1084,7 +1177,7 @@ async function adminSetMatch(a, mid, pid, e, j, val) {
 }
 function adminMatchHTML(a) {
   const opts = [];
-  ROUNDS.forEach(rd => {
+  ROUNDS_ALL.forEach(rd => {
     for (let i = 0; i < rd.n; i++) {
       const mid = `${rd.key}-${i}`, t = teams(mid, a);
       if (t[0] && t[1]) opts.push({mid, text: `${rd.label} · ${nameOf(t[0])} v ${nameOf(t[1])}`});
@@ -1184,6 +1277,18 @@ function bracketHTML(a, adminMode) {
       svg += `<path fill="none" stroke="#8a6414" stroke-width="2" d="M${x1} ${y1} H${xm} V${y2} H${x2}"/>`;
     }
   });
+  // Perebutan tempat 3 & 4 (kalah separuh akhir)
+  {
+    const tyY = pos['f-0'].y + H + 46, tx = 3 * COLW;
+    const tpm = 'tp-0', tt = teams(tpm, a), tw = winner(tpm, a), tr = matchResult(a, tpm, tt);
+    const trow = (id, idx) => {
+      if (!id) return `<button class="bk-row tbd" disabled>Menunggu</button>`;
+      const score = tr.ends.length ? `<span>${tr.pts[idx]}</span>` : '';
+      return `<button class="bk-row ${tw === id ? 'won' : ''}" data-win="${tpm}|${id}" ${adminMode ? '' : 'disabled'}><span class="bk-n">${esc(nameOf(id))}</span>${score}</button>`;
+    };
+    boxes += `<div class="bk-lbl" style="left:${tx}px;top:${tyY - 20}px">PERINGKAT 3 &amp; 4</div>`;
+    boxes += `<div class="bk-box" style="left:${tx}px;top:${tyY}px;width:${W}px;height:${H}px">${trow(tt[0], 0)}${trow(tt[1], 1)}</div>`;
+  }
   const labels = ROUNDS.map((rd, r) => `<div class="bk-lbl" style="left:${r*COLW}px">${rd.label.toUpperCase()}</div>`).join('');
   const champ = winner('f-0', a);
   return `
@@ -1323,7 +1428,9 @@ $('app').addEventListener('click', async e => {
   if (id === 'btnDemo') return janaDemo();
   if (id === 'btnPadamDemo') return padamDemo();
   if (id === 'btnKunci') {
-    const top = ranking(acara).slice(0, TOP);
+    const st = shootoffStatus(acara);
+    if (!st.ok) { showErr(st.msg); return; }
+    const top = seedList(acara).slice(0, TOP);
     if (top.length < TOP) return;
     return setBracket(acara, {seeds: top.map(r => r.p.id), win: {}});
   }
@@ -1366,6 +1473,19 @@ $('app').addEventListener('click', async e => {
     else if (/^[0-7]$/.test(s)) val = +s;
     else if (s !== '') { alert('Masukkan 0 hingga 7, M, atau kosongkan.'); return; }
     return adminSetMatch(acara, mid, pid, +e, +j, val);
+  }
+  if (b.dataset.so !== undefined) {
+    const p = byId(me);
+    if (!p || soVal(p.acara, p.id) !== null) return;
+    const v = b.dataset.so === 'M' ? 0 : +b.dataset.so;
+    try { await COL.matches.doc('so_' + p.acara).set({acara: p.acara, type: 'so', scores: {[p.id]: v}}, {merge: true}); }
+    catch (err) { showErr('Gagal hantar shootoff: ' + err.message); }
+    return;
+  }
+  if (id === 'btnSoReset') {
+    try { await COL.matches.doc('so_' + acara).delete(); }
+    catch (err) { showErr('Gagal reset shootoff: ' + err.message); }
+    return;
   }
   if (id === 'btnMHantar') { const p = byId(me); if (p && mState.mid) sendMatchEnd(p, mState.mid); return; }
   if (b.dataset.mend !== undefined) {
@@ -1461,6 +1581,12 @@ $('app').addEventListener('change', async e => {
     return;
   }
 
+  if (t.dataset.sopick !== undefined) {
+    if (!adminOk) return;
+    try { await COL.matches.doc('so_' + acara).set({acara, type: 'so', pick: t.value || null}, {merge: true}); }
+    catch (err) { showErr('Gagal simpan pilihan: ' + err.message); }
+    return;
+  }
   if (t.id === 'mpick') { adminMid = t.value; render(); return; }
   if (t.dataset.time !== undefined) {
     if (!adminOk) return;
