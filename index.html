@@ -204,6 +204,12 @@ tr.cut td{border-bottom:2px double var(--gold)}
 .livepill{background:var(--down);border-radius:3px}
 .ldot{background:var(--down)}
 .muted{color:var(--muted)}
+
+/* ============ GAMBAR: SAIZ AUTO, TANPA BORDER ============ */
+.poster{width:auto;max-width:100%;aspect-ratio:auto;height:auto;border:none;box-shadow:none;background:transparent;padding:0;margin:0 auto 12px;display:block;overflow:visible;color:inherit}
+.poster img{width:auto;max-width:100%;height:auto;display:block;margin:0 auto;object-fit:initial}
+.poster:not(:has(img)){border:1px dashed var(--line);padding:24px;border-radius:8px;text-align:center;color:var(--muted)}
+.thumb{width:auto;max-width:100%;max-height:none;height:auto;border:none;background:transparent;box-shadow:none;display:block;margin:4px auto;border-radius:0}
 </style>
 
 <!-- Firebase (SDK compat) -->
